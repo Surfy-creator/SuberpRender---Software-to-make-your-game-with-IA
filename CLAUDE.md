@@ -1,0 +1,30 @@
+# SuperbRender
+
+Moteur de jeu et de mods en Rust, à briques reliables et modifiables à chaud, avec agents IA intégrés.
+Proposition : `docs/02_Proposition-Architecture.md`. Plan : `docs/03_Sprint-Plan.md`.
+
+## Stack (décision D1, voir docs/02)
+Rust (workspace cargo) sur Bevy · physique Avian/Rapier · mods WASM (wasmtime, Component Model/WIT) · agents IA asynchrones hors boucle de frame · serveur MCP pour piloter l'éditeur.
+
+## Layout prévu
+- `crates/` — un crate par module (`sr_core`, `sr_bricks`, `sr_graph`, `sr_mods`, `sr_agents`, `sr_mcp`, `sr_editor`)
+- `examples/` — scènes de démonstration · `tests/` — tests d'intégration · `benches/` — budgets de perf
+- `docs/` — documents numérotés · `dossier/` — dossier de livraison
+- Temporaire : `.pipeline/scratch/` uniquement
+
+## Naming
+- Dossier projet : `NN - Nom` (convention du dossier parent, ex. `97 - SuperbRender`)
+- Document : `NN_Sujet[_YYYY-MM-DD][_vN].md` (ex. `01_Benchmark.md`)
+- Capture : `dossier/screens/NN_Ecran-Etat.png`
+- Code : noms imposés par Rust/cargo (snake_case, `Cargo.toml`)
+
+## Commandes (à compléter au lot S0)
+`cargo fmt --check` · `cargo clippy -- -D warnings` · `cargo test` · `cargo audit` · `gitleaks detect`
+
+<!-- pipeline:start -->
+## Pipeline mode
+If `.pipeline/PIPELINE.md` exists and says `Mode: ACTIVE`, every request in this repository runs
+through the `project-pipeline` skill (plugin project-pipeline): read that file first, continue
+from its `Now` block, and update it after each step. `/pipeline off` ends the mode.
+`.pipeline/` is private and git-ignored: never commit it.
+<!-- pipeline:end -->

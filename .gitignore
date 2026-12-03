@@ -1,0 +1,8 @@
+# Private pipeline tracking (Claude only) and local Claude Code settings
+.pipeline/
+.claude/settings.local.json
+# Rust build output
+/target/
+# Heavy dossier media
+dossier/video/*.mp4
+dossier/video/*.webm
