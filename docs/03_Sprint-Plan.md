@@ -4,7 +4,7 @@ Chaque lot = une tranche testable, vérifiée et notée avant le suivant. P0 = t
 
 | Lot | Contenu | Critère (docs/02) | Priorité |
 |---|---|---|---|
-| S0 | Installer Rust (rustup + outils MSVC), workspace cargo, CI (fmt, clippy, tests, audit, secrets), squelette des crates | build vert en CI | P0 |
+| S0 | Installer Rust (rustup + outils MSVC), workspace cargo + `sr_core`, CI (fmt, clippy, tests, audit, secrets) ; les autres crates naissent dans leur lot | build vert en CI | P0 |
 | S1 | `sr_core` : scène 3D, ombres, physique (Rapier vs Avian mesurés), bench 10k corps | #1 | P0 |
 | S2 | `sr_bricks` données à chaud + `sr_mods` WASM (WIT, sandbox, rechargement) | #2, #3 | P0 |
 | S3 | `sr_agents` (brique Agent, outils autorisés, async, budgets) + `sr_mcp` | #4, #5 | P0 |

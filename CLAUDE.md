@@ -18,8 +18,9 @@ Rust (workspace cargo) sur Bevy · physique Avian/Rapier · mods WASM (wasmtime,
 - Capture : `dossier/screens/NN_Ecran-Etat.png`
 - Code : noms imposés par Rust/cargo (snake_case, `Cargo.toml`)
 
-## Commandes (à compléter au lot S0)
-`cargo fmt --check` · `cargo clippy -- -D warnings` · `cargo test` · `cargo audit` · `gitleaks detect`
+## Commandes (vérifiées en CI, .github/workflows/ci.yml)
+`cargo fmt --all --check` · `cargo clippy --workspace --all-targets -- -D warnings` · `cargo test --workspace` · `cargo build --workspace --release` · `cargo audit` et gitleaks (en CI)
+Toolchain épinglée : `rust-toolchain.toml` (1.100.1). Chaque crate est créé dans le lot qui en a besoin.
 
 <!-- pipeline:start -->
 ## Pipeline mode
