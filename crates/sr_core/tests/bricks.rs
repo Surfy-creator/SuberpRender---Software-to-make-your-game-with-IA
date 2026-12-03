@@ -21,23 +21,25 @@ fn headless_app() -> App {
 #[cfg(feature = "shadows")]
 #[test]
 fn shadows_brick_spawns_one_shadow_casting_sun() {
+    use bevy::light::CascadeShadowConfig;
     use sr_core::shadows::{ShadowSettings, ShadowsBrick, Sun};
-    let settings = ShadowSettings {
-        max_distance: 50.0,
-        ambient_brightness: 123.0,
-    };
     let mut app = headless_app();
-    app.add_plugins(ShadowsBrick(settings));
+    app.add_plugins(ShadowsBrick(ShadowSettings {
+        max_distance: 50.0,
+        illuminance: 1234.0,
+    }));
     app.update();
 
     let world = app.world_mut();
-    let suns: Vec<&DirectionalLight> = world
-        .query_filtered::<&DirectionalLight, With<Sun>>()
+    let suns: Vec<(&DirectionalLight, &CascadeShadowConfig)> = world
+        .query_filtered::<(&DirectionalLight, &CascadeShadowConfig), With<Sun>>()
         .iter(world)
         .collect();
     assert_eq!(suns.len(), 1);
-    assert!(suns[0].shadow_maps_enabled);
-    assert_eq!(world.resource::<GlobalAmbientLight>().brightness, 123.0);
+    let (light, cascades) = suns[0];
+    assert!(light.shadow_maps_enabled);
+    assert_eq!(light.illuminance, 1234.0);
+    assert_eq!(cascades.bounds.last().copied(), Some(50.0));
 }
 
 #[cfg(feature = "physics")]

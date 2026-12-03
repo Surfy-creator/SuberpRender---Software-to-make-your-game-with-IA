@@ -7,7 +7,7 @@ pub mod physics;
 pub mod shadows;
 mod socle;
 
-pub use socle::SocleBrick;
+pub use socle::Socle;
 
 /// Engine version, taken from the workspace manifest.
 pub fn version() -> &'static str {
