@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    - cron: "0 6 * * 1" # weekly: catch new advisories on existing deps
 
 permissions:
   contents: read
@@ -35,7 +37,7 @@ jobs:
       - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a # v2.90.12
         with:
           tool: cargo-audit
-      - run: cargo-audit audit # direct binary: no Rust toolchain needed
+      - run: cargo-audit audit --deny warnings # direct binary: no Rust toolchain needed
 
   secrets:
     runs-on: ubuntu-latest

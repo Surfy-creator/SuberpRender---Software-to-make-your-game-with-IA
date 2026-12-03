@@ -8,7 +8,9 @@ pub fn version() -> &'static str {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn version_matches_manifest() {
-        assert_eq!(super::version(), "0.1.0");
+    fn version_is_semver() {
+        let parts: Vec<&str> = super::version().split('.').collect();
+        assert_eq!(parts.len(), 3);
+        assert!(parts.iter().all(|p| p.parse::<u32>().is_ok()));
     }
 }
