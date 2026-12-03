@@ -8,7 +8,7 @@ Rust (workspace cargo) sur Bevy · physique Avian/Rapier · mods WASM (wasmtime,
 
 ## Layout prévu
 - `crates/` — un crate par module (`sr_core`, `sr_bricks`, `sr_graph`, `sr_mods`, `sr_agents`, `sr_mcp`, `sr_editor`)
-- `examples/` — scènes de démonstration · `tests/` — tests d'intégration · `benches/` — budgets de perf
+- `crates/<crate>/examples/` — démos · `crates/<crate>/tests/` — tests d'intégration · catalogue des briques : `docs/04_Catalogue-Briques.md`
 - `docs/` — documents numérotés · `dossier/` — dossier de livraison
 - Temporaire : `.pipeline/scratch/` uniquement
 
