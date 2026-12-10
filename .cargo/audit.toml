@@ -7,7 +7,8 @@
 # unsound only when an element's Drop panics; rstar's heap items are references + distances
 # with no Drop impl. Every other listed function (sorted_linked_list, spsc, index_map, deque,
 # pools) is never called. 0579 lists >= 0.9.2 only and does not apply to 0.8.0. No upgrade possible until parry3d moves off rstar 0.13.
-# Re-check at every avian3d / parry3d bump; remove each ID as soon as heapless >= 0.9.4 is in the tree.
+# Re-check at every avian3d / parry3d bump; remove these IDs when heapless 0.8.0 leaves the tree
+# (`cargo tree -i heapless@0.8.0` finds nothing).
 ignore = [
     "RUSTSEC-2026-0574", # SortedLinkedList FindMutView::pop
     "RUSTSEC-2026-0575", # spsc::peek ordering
