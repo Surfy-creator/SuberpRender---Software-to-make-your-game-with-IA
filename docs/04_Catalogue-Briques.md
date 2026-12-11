@@ -53,9 +53,9 @@ Avian ne met pas les piles de 16 cubes en veille en 600 pas (10 s ; dans la dém
 
 Adaptateur utilisé (log Bevy, 2026-12-11) : RTX 5070 Ti, backend Vulkan (préféré par wgpu à DX12).
 
-Sensibilité à la charge (2026-12-11, même machine en usage : navigateur, Discord) : p99 14,0-14,6 ms et 11-12 frames au-dessus sur 2 runs ; p99 18,6 ms et 61 frames au-dessus sur un run lancé juste après un build ; un run plafonné à ~60 Hz (16,6 ms même tout posé, fenêtre sans doute occultée : mesure écartée). Le pas physique (~13 ms sur 16,67 ms) laisse peu de marge dès que le CPU est partagé. Le nombre de frames éveillées et la position des pics varient aussi avec la charge (vérificateur indépendant, même jour : 4 045 frames, 9 au-dessus, dont des pics isolés entre #1487 et #2938).
+Sensibilité à la charge (2026-12-11, même machine avec d'autres applications ouvertes) : p99 14,0-14,6 ms et 11-12 frames au-dessus sur 2 runs ; p99 18,6 ms et 61 frames au-dessus sur un run lancé juste après un build ; un run plafonné à ~60 Hz (16,6 ms même tout posé, fenêtre sans doute occultée : mesure écartée). Le pas physique (~13 ms sur 16,67 ms) laisse peu de marge dès que le CPU est partagé. Le nombre de frames éveillées et la position des pics varient aussi avec la charge (vérificateur indépendant, même jour : 4 045 frames, 9 au-dessus, dont des pics isolés entre #1487 et #2938).
 
-Lecture retenue : **atteint au sens p99 sur PC au repos** (99 % des frames sous 16,67 ms dans chaque phase), **pas sous charge**. **Pas atteint au sens strict** (chaque frame sous 16,67 ms) :
+Lecture retenue : **atteint au sens p99 sur les runs du 2026-12-10** (99 % des frames sous 16,67 ms dans chaque phase ; charge du PC non relevée ce jour-là), **pas sous charge** (runs du 2026-12-11). **Pas atteint au sens strict** (chaque frame sous 16,67 ms) :
 - apparition des 10 000 corps : frame #2 de 98-102 ms (premier pas physique avec tous les corps), #3 de 21-22 ms (rattrapage du pas fixe) ;
 - pendant les impacts des couches sur le sol (frames #579-740, attribution supposée d'après le rang) : 1 à 6 frames de 17-29 ms ;
 - une frame isolée de 19-21 ms vers #3110-3200, cause non identifiée.
