@@ -1,13 +1,13 @@
 # cargo-audit configuration (read by `cargo audit` from the project root).
 [advisories]
-# heapless 0.8.0 "unsound" advisories (2026-11-18), pulled by avian3d -> parry3d 0.31 -> rstar 0.13.
+# heapless 0.8.0 "unsound" advisories (2026-11-18), pulled by bevy_rapier3d -> rapier3d 0.36 -> parry3d 0.31 -> rstar 0.13.
 # Checked against each advisory's [affected.functions] list and rstar 0.13.1 source:
 # rstar only uses heapless::binary_heap (nearest_neighbor.rs:15,161) and drains it through
 # Vec::into_iter (line 226). The only listed function it reaches is vec::IntoIter::drop (0577),
 # unsound only when an element's Drop panics; rstar's heap items are references + distances
 # with no Drop impl. Every other listed function (sorted_linked_list, spsc, index_map, deque,
 # pools) is never called. 0579 lists >= 0.9.2 only and does not apply to 0.8.0. No upgrade possible until parry3d moves off rstar 0.13.
-# Re-check at every avian3d / parry3d bump; remove these IDs when heapless 0.8.0 leaves the tree
+# Re-check at every bevy_rapier3d / parry3d bump; remove these IDs when heapless 0.8.0 leaves the tree
 # (`cargo tree -i heapless@0.8.0` finds nothing).
 ignore = [
     "RUSTSEC-2026-0574", # SortedLinkedList FindMutView::pop
