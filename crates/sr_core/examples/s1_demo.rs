@@ -108,8 +108,8 @@ fn setup_scene(
         Mesh3d(meshes.add(Cuboid::new(200.0, 1.0, 200.0))),
         MeshMaterial3d(materials.add(Color::srgb(0.35, 0.4, 0.35))),
         Transform::from_xyz(0.0, -0.5, 0.0),
-        RigidBody::Static,
-        Collider::cuboid(200.0, 1.0, 200.0),
+        RigidBody::Fixed,
+        Collider::cuboid(100.0, 0.5, 100.0),
     ));
 }
 
@@ -152,21 +152,21 @@ fn spawn_cubes(
                 z as f32 * 1.1 - 13.0,
             ),
             RigidBody::Dynamic,
-            Collider::cuboid(1.0, 1.0, 1.0),
+            Collider::cuboid(0.5, 0.5, 0.5),
         ));
     }
 }
 
 fn measure(
     time: Res<Time<Real>>,
-    bodies: Query<(&RigidBody, Has<Sleeping>)>,
+    bodies: Query<(&RigidBody, &Sleeping)>,
     window: Single<&Window>,
     mut m: ResMut<Measure>,
     mut exit: MessageWriter<AppExit>,
 ) {
     let awake = bodies
         .iter()
-        .any(|(body, sleeping)| body.is_dynamic() && !sleeping);
+        .any(|(body, sleep)| *body == RigidBody::Dynamic && !sleep.sleeping);
     m.frames.push((time.delta_secs() * 1000.0, awake));
     m.asleep += usize::from(!awake);
     let timed_out = time.elapsed_secs() > MAX_SECONDS;
@@ -176,7 +176,10 @@ fn measure(
             bevy::tasks::ComputeTaskPool::get().thread_num(),
             window.physical_width(),
             window.physical_height(),
-            bodies.iter().filter(|(body, _)| body.is_dynamic()).count()
+            bodies
+                .iter()
+                .filter(|(body, _)| **body == RigidBody::Dynamic)
+                .count()
         );
         if timed_out {
             println!(

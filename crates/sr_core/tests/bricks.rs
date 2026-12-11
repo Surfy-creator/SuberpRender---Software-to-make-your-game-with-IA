@@ -59,35 +59,87 @@ fn bricks_leave_app_wide_resources_alone() {
     assert!(app.world().get_resource::<GlobalAmbientLight>().is_none());
 }
 
+/// Drops a 1 m cube from 5 m onto a ground, with physics stepping at `hz` while frames run at
+/// 60 Hz. Returns the app and the cube.
 #[cfg(feature = "physics")]
-#[test]
-fn physics_brick_drops_a_cube_onto_the_ground() {
+fn drop_cube(hz: f64) -> (App, Entity) {
     use sr_core::physics::{PhysicsBrick, prelude::*};
     let mut app = headless_app();
-    app.add_plugins(PhysicsBrick);
+    app.add_plugins(PhysicsBrick)
+        .insert_resource(Time::<Fixed>::from_hz(hz));
     app.world_mut().spawn((
         Transform::from_xyz(0.0, -0.5, 0.0),
-        RigidBody::Static,
-        Collider::cuboid(20.0, 1.0, 20.0),
+        RigidBody::Fixed,
+        Collider::cuboid(10.0, 0.5, 10.0),
     ));
     let cube = app
         .world_mut()
         .spawn((
             Transform::from_xyz(0.0, 5.0, 0.0),
             RigidBody::Dynamic,
-            Collider::cuboid(1.0, 1.0, 1.0),
+            Collider::cuboid(0.5, 0.5, 0.5),
         ))
         .id();
     app.finish();
     app.cleanup();
+    (app, cube)
+}
 
-    for _ in 0..180 {
-        app.update(); // 3 s of simulated time
+/// The cube falls at the right speed whatever the game's fixed rate, then rests on the ground and
+/// falls asleep (a body moved back by the rendering ease would be woken at every step).
+#[cfg(feature = "physics")]
+fn cube_falls_rests_and_sleeps(hz: f64) {
+    use sr_core::physics::prelude::Sleeping;
+    let (mut app, cube) = drop_cube(hz);
+    for _ in 0..30 {
+        app.update(); // 0.5 s: free fall puts the cube near y = 5 - 9.81 * 0.5² / 2 = 3.77
     }
+    let y = app.world().get::<Transform>(cube).unwrap().translation.y;
+    assert!(
+        (y - 3.77).abs() < 0.25,
+        "{hz} Hz: y = {y} after 0.5 s, expected about 3.77"
+    );
 
+    for _ in 0..270 {
+        app.update(); // 5 s in all
+    }
     let y = app.world().get::<Transform>(cube).unwrap().translation.y;
     assert!(
         (y - 0.5).abs() < 0.05,
-        "cube should rest on the ground at y≈0.5, got {y}"
+        "{hz} Hz: cube should rest at y≈0.5, got {y}"
     );
+    assert!(
+        app.world().get::<Sleeping>(cube).unwrap().sleeping,
+        "{hz} Hz: the resting cube should be asleep"
+    );
+
+    // Nothing rewrites a sleeping body's transform (no easing, no propagation, no wake-up).
+    let changed = |app: &App| {
+        app.world()
+            .entity(cube)
+            .get_ref::<Transform>()
+            .unwrap()
+            .last_changed()
+    };
+    let before = changed(&app);
+    for _ in 0..60 {
+        app.update();
+    }
+    assert_eq!(
+        changed(&app),
+        before,
+        "{hz} Hz: a sleeping body's transform was rewritten"
+    );
+}
+
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_drops_a_cube_onto_the_ground() {
+    cube_falls_rests_and_sleeps(64.0); // Bevy's default fixed rate
+}
+
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_follows_the_games_fixed_rate() {
+    cube_falls_rests_and_sleeps(30.0);
 }

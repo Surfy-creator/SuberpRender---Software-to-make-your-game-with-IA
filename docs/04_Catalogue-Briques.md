@@ -8,7 +8,7 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 |---|---|---|---|---|
 | 0 | Socle : plugins Bevy par défaut + fenêtre (`Socle`) | (toujours) | S1 | livrée |
 | 1 | Lumières + ombres en cascades (`ShadowsBrick`) | `shadows` | S1 | livrée |
-| 2 | Physique Avian sur le pas fixe du jeu, rendu interpolé (`PhysicsBrick`) | `physics` | S1 | livrée |
+| 2 | Physique Rapier sur le pas fixe du jeu, rendu interpolé (`PhysicsBrick`) — Avian en S1, Rapier depuis S1b (D4) | `physics` | S1, S1b | livrée |
 | — | Système de briques : manifeste, réglages à chaud, mods WASM | — | S2 | — |
 | 3 | Contrôles + caméras (FPS, TPS, orbite) | `input` | S3+ | — |
 | 4 | Personnage (contrôleur) | `character` | | — |
@@ -105,7 +105,23 @@ Lecture :
 
 Les deux moteurs laissent les piles debout (1 876 corps sous 3 m). Rapier met ses corps en veille vers le 300e pas (0,6 ms par pas ensuite), Avian pas avant le 600e. Moins de sous-pas ne rend pas Avian moins cher : ses piles se stabilisent mal et restent actives. Seul réglage non essayé : les seuils de mise en veille d'Avian. Ils ne changeraient rien aux 100 premiers pas (chute), où Avian coûte déjà 2 fois plus (10,3 contre 5,3 ms).
 
-**D4 tranché : Rapier** (7 fois moins cher par pas sur 4 cœurs, 5 fois sur 16 threads, mêmes piles debout). La brique physique passe à `bevy_rapier3d`, puis la démo confirme avec le rendu. Point à reprendre au lot S5 : `lightyear` n'intègre qu'Avian (`lightyear_avian3d`). Avec Rapier, ce sera `bevy_replicon` (indépendant du moteur physique) ou une intégration à écrire.
+**D4 tranché : Rapier** (7 fois moins cher par pas sur 4 cœurs, 5 fois sur 16 threads, mêmes piles debout). La brique physique est passée à `bevy_rapier3d` (section suivante). Point à reprendre au lot S5 : `lightyear` n'intègre qu'Avian (`lightyear_avian3d`). Avec Rapier, ce sera `bevy_replicon` (indépendant du moteur physique) ou une intégration à écrire.
+
+**Brique physique sur Rapier** (2026-12-11). `bevy_rapier3d` 0.37 tourne dans `FixedUpdate`. La brique recopie à chaque pas la durée du pas fixe du jeu dans `TimestepMode::Fixed` : Rapier avance d'un `dt` fixe et ne lit pas `Time<Fixed>` lui-même (un test le vérifie à 30 Hz ; sans cette copie, le cube tombe 2 fois trop lentement). Le rendu est lissé entre deux pas par `bevy_transform_interpolation` 0.6, le même crate qu'utilisait Avian, sur les corps seulement (translation et rotation). Rapier ne confond pas ce lissage avec un déplacement voulu : le crate remet la pose simulée exacte au début de chaque pas, et un test vérifie que le cube posé s'endort. Une scène sans corps éveillé ne coûte presque rien de plus. Un corps endormi n'est pas lissé : le lissage réécrivait les 10 000 positions à chaque frame (+0,6 ms par frame, +2,3 ms au p99). Les marqueurs d'exclusion du crate faisaient la même chose, mais déplacer 10 000 entités d'archétype quand elles s'endorment ensemble coûtait une frame de 16 ms. La brique vide donc la pose de fin des corps endormis.
+
+Démo du critère #1 avec rendu (RTX 5070 Ti, Vulkan, 2 runs par ligne, mêmes cubes de 1 m qu'avec Avian ; `Collider::cuboid` de Rapier prend des demi-côtés) :
+
+| Configuration | Éveillés p50 / p99, frames > 16,67 ms | Posés p50 / p99 |
+|---|---|---|
+| Avian (référence S1b, ci-dessus) | 2,0 / 12,6-12,8 ms, 4-5 | 1,9 / 2,4 ms |
+| Rapier, tous les corps lissés | 2,2 / 11,0-11,2 ms, 3-4 | 2,1 / 4,5-4,7 ms |
+| Rapier, sans lissage (diagnostic) | 1,6 / 10,6-11,3 ms, 3 | 1,4-1,5 / 2,0-2,4 ms |
+| **Rapier, corps endormis non lissés (livré)** | 2,2 / 10,9-11,3 ms, 3-4 | 1,5 / 2,8-3,1 ms |
+| Avian, 2 cœurs / 4 threads (affinité `0xF`, `SR_THREADS=4` ; référence S1b « CPU à 4 threads », 1 run) | 2,9 / **251 ms**, 86 | 2,8 / 3,9 ms |
+| **Rapier livré, même configuration** (`0xF`, `SR_THREADS=4`) | 3,3-3,9 / **17,0-17,7 ms**, 12 | 1,7 / 3,9-4,0 ms |
+| **Rapier livré, 4 cœurs / 4 threads** (`0x55`, `SR_THREADS=4`, `RAYON_NUM_THREADS=4`) | 2,7-2,8 / **13,7-15,2 ms**, 3-4 | 1,5 / 3,3 ms |
+
+Lecture : à configuration égale, le p99 éveillé passe de 251 à 17-18 ms (15 fois moins). Sur un vrai CPU à 4 cœurs / 4 threads, le critère #1 tient avec le rendu. Sur 2 cœurs / 4 threads, il le manque de peu (p99 17-18 ms, 12 frames au-dessus du budget, dont 3 à l'apparition). Les frames lentes restantes sont surtout celles de l'apparition des 10 000 corps (#2 à #4, 20-48 ms : création des corps dans Rapier), plus 0 à 1 frame de 17-20 ms pendant les impacts. Tous les corps s'endorment après 750-1 400 frames (5 à 7 s de démo), contre une dizaine de secondes avec Avian. Un run sur 4 cœurs a une frame de 16,8 ms au moment où tout s'endort (l'autre : 7,9 ms), à surveiller. Charge CPU relevée avant les runs : 11-48 %.
 
 **iGPU : coût des ombres** (démo, 10 000 cubes, `SR_CASCADES`, `SR_SHADOWS=0`, `SR_CUBES`, runs alternés). Les mesures sur l'iGPU varient fortement quand le PC est utilisé en même temps : plusieurs runs restent bloqués à 16,6 ms en régime posé (plafond de 60 Hz) et sont écartés. Runs non plafonnés, médianes : 4 cascades (défaut Bevy) 12,5-12,8 ms · 2 cascades 9,3-9,9 ms · 1 cascade 8,8 ms · sans ombres 6,0 ms · 2 500 cubes avec ombres 10,5 ms, sans ombres 5,2 ms. Les ombres font donc environ la moitié du coût de rendu sur l'iGPU. Passer à 2 cascades en retire un quart. Prochaine étape : un réglage automatique des cascades selon le type de GPU, à confirmer sur PC au repos.
 
