@@ -1,4 +1,5 @@
-//! Decision D4 bench (docs/04): 10 000 cubes, 600 fixed steps at 60 Hz, no rendering.
+//! Decision D4 bench (docs/04): the criterion #1 scene (10 000 cubes in 25 x 25 x 16 layers,
+//! lowest 3 m above a ground whose top is y = 0), 600 fixed steps at 60 Hz, no rendering.
 //! `cargo run --release -- avian` or `-- rapier` from this folder (own workspace: Rapier stays
 //! out of the engine's dependency tree).
 
@@ -6,12 +7,14 @@ use bevy::{prelude::*, time::TimeUpdateStrategy};
 use std::time::{Duration, Instant};
 
 const N: usize = 10_000;
+/// 1 m thick ground, top at y = 0 (same scene as `s1_demo`).
+const GROUND: Transform = Transform::from_xyz(0.0, -0.5, 0.0);
 fn positions() -> impl Iterator<Item = Vec3> {
     (0..N).map(|i| {
         let (x, z, y) = (i % 25, (i / 25) % 25, i / 625);
         Vec3::new(
             x as f32 * 1.1 - 13.0,
-            0.6 + y as f32 * 1.1,
+            3.5 + y as f32 * 1.5,
             z as f32 * 1.1 - 13.0,
         )
     })
@@ -38,7 +41,7 @@ fn avian() -> App {
     a.add_plugins(PhysicsPlugins::default());
     let w = a.world_mut();
     w.spawn((
-        Transform::default(),
+        GROUND,
         RigidBody::Static,
         Collider::cuboid(200.0, 1.0, 200.0),
     ));
@@ -61,7 +64,7 @@ fn rapier() -> App {
             substeps: 1,
         });
     let w = a.world_mut();
-    w.spawn((Transform::default(), Collider::cuboid(100.0, 0.5, 100.0)));
+    w.spawn((GROUND, Collider::cuboid(100.0, 0.5, 100.0)));
     for p in positions() {
         w.spawn((
             Transform::from_translation(p),

@@ -31,6 +31,7 @@ Toolchain épinglée : `rust-toolchain.toml` (1.100.1).
 ## Conventions
 - Tout en Rust (D5) : aucun runtime non-Rust dans la boucle de jeu (mods en WASM, agents IA hors boucle de frame) ; chaque brique est mesurée en `--release`, et un réglage de perf n'est gardé que si son gain est mesuré.
 - Brique par brique (D3) : une brique = un plugin Bevy dans son module, derrière une feature cargo, livrée avec une démo, un test headless, une mesure de perf et sa PR.
+- Exception : le socle (`Socle`) n'est pas une brique, il est toujours présent et renvoie les plugins Bevy par défaut configurés.
 - Une brique ne modifie aucune ressource globale de l'app (`Time<Fixed>`, lumière ambiante…) : ces réglages appartiennent au jeu.
 - API Bevy / Avian vérifiées dans les sources des crates (`~/.cargo/registry/src/`), jamais de mémoire : Bevy casse son API à chaque 0.x.
 - `unsafe_code = "deny"` dans tout le workspace.
@@ -42,7 +43,7 @@ Toolchain épinglée : `rust-toolchain.toml` (1.100.1).
 - Code : noms imposés par Rust/cargo (snake_case, `Cargo.toml`)
 
 ## Décisions
-D1 Bevy + couche SuperbRender · D2 briques à chaud : données + graphe + WASM (WIT), pas de dylib Rust · D3 brique par brique · D4 Avian · D5 Rust partout, perf mesurée.
+D1 Bevy + couche SuperbRender · D2 briques à chaud : données + graphe + WASM (WIT), pas de dylib Rust · D3 brique par brique · D4 Avian (rouvert : Rapier 5 fois moins cher dans la scène du critère #1, décision au lot S1b) · D5 Rust partout, perf mesurée.
 Dépôt GitHub public : tout push est public. `main` = production, on n'y arrive que par PR.
 
 <!-- pipeline:start -->

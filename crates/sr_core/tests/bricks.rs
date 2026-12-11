@@ -42,6 +42,23 @@ fn shadows_brick_spawns_one_shadow_casting_sun() {
     assert_eq!(cascades.bounds.last().copied(), Some(50.0));
 }
 
+/// Bricks never touch app-wide resources: those belong to the game (CLAUDE.md).
+#[cfg(all(feature = "shadows", feature = "physics"))]
+#[test]
+fn bricks_leave_app_wide_resources_alone() {
+    use bevy::light::GlobalAmbientLight;
+    use sr_core::{physics::PhysicsBrick, shadows::ShadowsBrick};
+    let mut app = headless_app();
+    app.add_plugins((ShadowsBrick::default(), PhysicsBrick));
+    app.finish();
+    app.cleanup();
+    app.update();
+
+    let fixed = app.world().resource::<Time<Fixed>>().timestep();
+    assert_eq!(fixed, Time::<Fixed>::default().timestep());
+    assert!(app.world().get_resource::<GlobalAmbientLight>().is_none());
+}
+
 #[cfg(feature = "physics")]
 #[test]
 fn physics_brick_drops_a_cube_onto_the_ground() {

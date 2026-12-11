@@ -128,7 +128,12 @@ fn measure(
         }
         report("bodies awake", &m.frames, true);
         report("all asleep  ", &m.frames, false);
-        exit.write(AppExit::Success);
+        // A script must tell an unfinished measurement from a finished one.
+        exit.write(if timed_out {
+            AppExit::error()
+        } else {
+            AppExit::Success
+        });
     }
 }
 
