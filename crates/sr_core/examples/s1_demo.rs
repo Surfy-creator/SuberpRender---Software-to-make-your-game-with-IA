@@ -27,7 +27,7 @@ struct Measure {
     asleep: usize,
 }
 
-fn main() {
+fn main() -> AppExit {
     let limit = match std::env::var("SR_FRAMES") {
         Err(_) => None,
         Ok(v) => match v.parse::<usize>() {
@@ -65,7 +65,7 @@ fn main() {
             measure.run_if(|f: Res<FrameCount>| f.0 > WARMUP_FRAMES),
         );
     }
-    app.run();
+    app.run()
 }
 
 fn setup_scene(
@@ -124,7 +124,10 @@ fn measure(
     let timed_out = time.elapsed_secs() > MAX_SECONDS;
     if m.asleep >= m.settled_frames || timed_out {
         if timed_out {
-            println!("stopped after {MAX_SECONDS} s: bodies still awake");
+            println!(
+                "stopped after {MAX_SECONDS} s: {} of {} settled frames",
+                m.asleep, m.settled_frames
+            );
         }
         report("bodies awake", &m.frames, true);
         report("all asleep  ", &m.frames, false);
