@@ -34,7 +34,7 @@ impl Plugin for PhysicsBrick {
         )
         .add_systems(
             FixedLast,
-            skip_easing_while_asleep.after(TransformEasingSystems::UpdateEnd),
+            skip_easing_at_rest.after(TransformEasingSystems::UpdateEnd),
         );
         // Every body reports whether it sleeps, and is eased between steps (its scale never moves).
         app.register_required_components::<RigidBody, Sleeping>()
@@ -50,20 +50,21 @@ fn follow_fixed_timestep(time: Res<Time<Fixed>>, mut mode: ResMut<TimestepMode>)
     }
 }
 
-/// A sleeping body does not move, so it is not eased: easing rewrites every eased transform each
-/// frame, which cost 0.6 ms per frame and 2.3 ms per step with 10 000 resting cubes (docs/04).
-/// Clearing the end pose stops the easing and leaves the transform on its simulated pose; the
-/// crate's opt-out markers would do the same but moving 10 000 entities to a new archetype when
-/// they fall asleep together cost a 16 ms frame.
-fn skip_easing_while_asleep(
+/// A fixed or sleeping body does not move, so it is not eased: easing rewrites every eased
+/// transform each frame, which cost 0.6 ms per frame and 2.3 ms per step with 10 000 resting cubes
+/// (docs/04). Clearing the end pose stops the easing and leaves the transform on its simulated
+/// pose; the crate's opt-out markers would do the same, but moving 10 000 entities to a new
+/// archetype when they fall asleep together cost a 16 ms frame.
+fn skip_easing_at_rest(
     mut bodies: Query<(
+        &RigidBody,
         &Sleeping,
         &mut TranslationEasingState,
         &mut RotationEasingState,
     )>,
 ) {
-    for (sleep, mut translation, mut rotation) in &mut bodies {
-        if sleep.sleeping {
+    for (body, sleep, mut translation, mut rotation) in &mut bodies {
+        if *body == RigidBody::Fixed || sleep.sleeping {
             translation.end = None;
             rotation.end = None;
         }

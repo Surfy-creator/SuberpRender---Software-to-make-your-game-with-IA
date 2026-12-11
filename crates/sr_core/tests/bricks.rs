@@ -60,18 +60,21 @@ fn bricks_leave_app_wide_resources_alone() {
 }
 
 /// Drops a 1 m cube from 5 m onto a ground, with physics stepping at `hz` while frames run at
-/// 60 Hz. Returns the app and the cube.
+/// 60 Hz. Returns the app, the ground and the cube.
 #[cfg(feature = "physics")]
-fn drop_cube(hz: f64) -> (App, Entity) {
+fn drop_cube(hz: f64) -> (App, Entity, Entity) {
     use sr_core::physics::{PhysicsBrick, prelude::*};
     let mut app = headless_app();
     app.add_plugins(PhysicsBrick)
         .insert_resource(Time::<Fixed>::from_hz(hz));
-    app.world_mut().spawn((
-        Transform::from_xyz(0.0, -0.5, 0.0),
-        RigidBody::Fixed,
-        Collider::cuboid(10.0, 0.5, 10.0),
-    ));
+    let ground = app
+        .world_mut()
+        .spawn((
+            Transform::from_xyz(0.0, -0.5, 0.0),
+            RigidBody::Fixed,
+            Collider::cuboid(10.0, 0.5, 10.0),
+        ))
+        .id();
     let cube = app
         .world_mut()
         .spawn((
@@ -82,7 +85,7 @@ fn drop_cube(hz: f64) -> (App, Entity) {
         .id();
     app.finish();
     app.cleanup();
-    (app, cube)
+    (app, ground, cube)
 }
 
 /// The cube falls at the right speed whatever the game's fixed rate, then rests on the ground and
@@ -90,7 +93,7 @@ fn drop_cube(hz: f64) -> (App, Entity) {
 #[cfg(feature = "physics")]
 fn cube_falls_rests_and_sleeps(hz: f64) {
     use sr_core::physics::prelude::Sleeping;
-    let (mut app, cube) = drop_cube(hz);
+    let (mut app, ground, cube) = drop_cube(hz);
     for _ in 0..30 {
         app.update(); // 0.5 s: free fall puts the cube near y = 5 - 9.81 * 0.5² / 2 = 3.77
     }
@@ -113,22 +116,22 @@ fn cube_falls_rests_and_sleeps(hz: f64) {
         "{hz} Hz: the resting cube should be asleep"
     );
 
-    // Nothing rewrites a sleeping body's transform (no easing, no propagation, no wake-up).
-    let changed = |app: &App| {
+    // Nothing rewrites a resting body's transform (no easing, no propagation, no wake-up).
+    let changed = |app: &App, body: Entity| {
         app.world()
-            .entity(cube)
+            .entity(body)
             .get_ref::<Transform>()
             .unwrap()
             .last_changed()
     };
-    let before = changed(&app);
+    let before = [changed(&app, cube), changed(&app, ground)];
     for _ in 0..60 {
         app.update();
     }
     assert_eq!(
-        changed(&app),
+        [changed(&app, cube), changed(&app, ground)],
         before,
-        "{hz} Hz: a sleeping body's transform was rewritten"
+        "{hz} Hz: a resting transform was rewritten [cube, ground]"
     );
 }
 
