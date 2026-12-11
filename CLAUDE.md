@@ -16,7 +16,7 @@ Rust (workspace cargo) sur Bevy 0.20 · physique Avian 0.8 (D4, docs/04) · mods
 
 Hors CI (en local, GPU) :
 - Démo et mesure du critère #1 : `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo` (sans `SR_FRAMES` : fenêtre libre, vsync)
-- Variantes matériel (S1b, docs/04) : `WGPU_ADAPTER_NAME=radeon` (iGPU), `WGPU_BACKEND=dx12`, `WGPU_FORCE_FALLBACK_ADAPTER=1` (rendu logiciel), `SR_THREADS=4` (CPU à 4 threads) ; une mesure dépassant 120 s sort en code 1
+- Variantes matériel (S1b, docs/04) : `WGPU_ADAPTER_NAME=radeon` (iGPU), `WGPU_BACKEND=dx12`, `WGPU_FORCE_FALLBACK_ADAPTER=1` (rendu logiciel), `SR_THREADS=4` (réserves Bevy d'un CPU à 4 threads), `SR_CUBES`, `SR_SHADOWS=0`, `SR_CASCADES=2` ; une mesure dépassant 120 s sort en code 1. Petit CPU fidèle : masque d'affinité `0x55` (4 cœurs / 4 threads) hérité du shell PowerShell, plus `RAYON_NUM_THREADS=4` ; physbench accepte `THREADS` et `SUBSTEPS`
 - Build livré : `--profile dist` au lieu de `--release` (LTO fat, D5 ; ~10 min de build complet, environ 5 % plus rapide à l'exécution)
 - Banc physique D4 : `cargo run --release -- avian` (ou `rapier`) dans `tools/physbench` (workspace séparé : ni fmt, ni clippy, ni audit de la CI)
 
@@ -44,7 +44,7 @@ Toolchain épinglée : `rust-toolchain.toml` (1.100.1).
 - Code : noms imposés par Rust/cargo (snake_case, `Cargo.toml`)
 
 ## Décisions
-D1 Bevy + couche SuperbRender · D2 briques à chaud : données + graphe + WASM (WIT), pas de dylib Rust · D3 brique par brique · D4 Avian (rouvert : Rapier 5 fois moins cher dans la scène du critère #1, décision au lot S1b) · D5 Rust partout, perf mesurée.
+D1 Bevy + couche SuperbRender · D2 briques à chaud : données + graphe + WASM (WIT), pas de dylib Rust · D3 brique par brique · D4 Rapier (tranché en S1b le 2026-12-11 : 7 fois moins cher qu'Avian sur 4 cœurs ; brique à porter, le code est encore sur Avian) · D5 Rust partout, perf mesurée.
 Dépôt GitHub public : tout push est public. `main` = production, on n'y arrive que par PR.
 
 <!-- pipeline:start -->

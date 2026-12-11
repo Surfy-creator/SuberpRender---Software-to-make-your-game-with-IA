@@ -2,6 +2,9 @@
 //! lowest 3 m above a ground whose top is y = 0), 600 fixed steps at 60 Hz, no rendering.
 //! `cargo run --release -- avian` or `-- rapier` from this folder (own workspace: Rapier stays
 //! out of the engine's dependency tree).
+//! `THREADS=4` gives Bevy the pools of a 4-thread CPU; pair it with `RAYON_NUM_THREADS=4` (parry and
+//! Rapier use rayon) and a 4-CPU affinity mask to approach a small PC (docs/04, S1b).
+//! `SUBSTEPS=n` sets Avian's substep count (default 6).
 
 use bevy::{prelude::*, time::TimeUpdateStrategy};
 use std::time::{Duration, Instant};
@@ -22,8 +25,14 @@ fn positions() -> impl Iterator<Item = Vec3> {
 
 fn app() -> App {
     let mut a = App::new();
+    let mut minimal = MinimalPlugins.build();
+    if let Some(n) = std::env::var("THREADS").ok().and_then(|v| v.parse().ok()) {
+        minimal = minimal.set(TaskPoolPlugin {
+            task_pool_options: TaskPoolOptions::with_num_threads(n),
+        });
+    }
     a.add_plugins((
-        MinimalPlugins,
+        minimal,
         TransformPlugin,
         bevy::asset::AssetPlugin::default(),
         bevy::mesh::MeshPlugin,
@@ -39,6 +48,9 @@ fn avian() -> App {
     use avian3d::prelude::*;
     let mut a = app();
     a.add_plugins(PhysicsPlugins::default());
+    if let Some(n) = std::env::var("SUBSTEPS").ok().and_then(|v| v.parse().ok()) {
+        a.insert_resource(SubstepCount(n));
+    }
     let w = a.world_mut();
     w.spawn((
         GROUND,

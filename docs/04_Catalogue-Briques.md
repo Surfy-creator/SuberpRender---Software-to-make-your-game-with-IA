@@ -93,3 +93,19 @@ Lecture :
 **Runtime C lié dans l'exe** (`.cargo/config.toml`, `+crt-static` pour `x86_64-pc-windows-msvc`) : `dumpbin /dependents` ne liste plus que des DLL de Windows (kernel32, user32, dxgi, ole32…), ni `VCRUNTIME140.dll` ni `api-ms-win-crt-*`. `vulkan-1.dll` et `d3d12.dll` sont chargées à l'exécution par wgpu : sans pilote Vulkan, wgpu passe par DX12. Même démo après le changement (1 run par chemin) : RTX p50 2,0 / p99 12,9 ms éveillés, iGPU 12,6 / 14,4 ms, WARP 750 ms, soit les mêmes chiffres qu'avant à la marge de mesure près. Rust alloue via `HeapAlloc` de Windows, pas via le malloc du runtime C. Reste à tester : un Windows neuf, sans runtime installé ni GPU (Windows Sandbox).
 
 **Sans GPU** : wgpu énumère l'adaptateur logiciel WARP (« Microsoft Basic Render Driver », drapeau `DXGI_ADAPTER_FLAG_SOFTWARE`) et le classe en dernier. Sur un PC sans GPU il est donc choisi sans réglage (`wgpu-hal` 30.0.2, `auxil/dxgi/factory.rs`). Le plantage de Bevy « Unable to find a GPU » ne reste possible que si aucun backend compilé n'est disponible.
+
+**D4 sur un petit CPU** (`tools/physbench`, scène du critère #1 sans rendu, 600 pas, 3 runs par ligne, 2026-12-11). Les processeurs logiques vont par paires sur un même cœur (masques `0x3`, `0xC`…). Le masque `0x55` (un thread sur chacun de 4 cœurs) donne donc un **4 cœurs / 4 threads**, complété par `THREADS=4` (réserves Bevy) et `RAYON_NUM_THREADS=4` (Rapier et parry passent par rayon) :
+
+| Moteur | Machine entière (16 threads) : moyenne / p99 par pas | 4 cœurs / 4 threads : moyenne / p99 par pas |
+|---|---|---|
+| Avian, 6 sous-pas (défaut) | 8,9-9,2 / 13,3-13,9 ms | 15,2-15,4 / 23,1-24,0 ms |
+| Avian, 4 sous-pas | — | 18,7-19,5 / 27,1-29,7 ms |
+| Avian, 2 sous-pas | — | 19,0-19,3 / 31,4-34,7 ms (piles en partie effondrées : 2 378 corps sous 3 m au lieu de 1 876) |
+| Rapier, 1 sous-pas | 1,8 / 6,4-8,3 ms | 2,2 / 8,1-9,6 ms |
+
+Les deux moteurs laissent les piles debout (1 876 corps sous 3 m). Rapier met ses corps en veille vers le 300e pas (0,6 ms par pas ensuite), Avian pas avant le 600e. Moins de sous-pas ne rend pas Avian moins cher : ses piles se stabilisent mal et restent actives. Seul réglage non essayé : les seuils de mise en veille d'Avian. Ils ne changeraient rien aux 100 premiers pas (chute), où Avian coûte déjà 2 fois plus (10,3 contre 5,3 ms).
+
+**D4 tranché : Rapier** (7 fois moins cher par pas sur 4 cœurs, 5 fois sur 16 threads, mêmes piles debout). La brique physique passe à `bevy_rapier3d`, puis la démo confirme avec le rendu. Point à reprendre au lot S5 : `lightyear` n'intègre qu'Avian (`lightyear_avian3d`). Avec Rapier, ce sera `bevy_replicon` (indépendant du moteur physique) ou une intégration à écrire.
+
+**iGPU : coût des ombres** (démo, 10 000 cubes, `SR_CASCADES`, `SR_SHADOWS=0`, `SR_CUBES`, runs alternés). Les mesures sur l'iGPU varient fortement quand le PC est utilisé en même temps : plusieurs runs restent bloqués à 16,6 ms en régime posé (plafond de 60 Hz) et sont écartés. Runs non plafonnés, médianes : 4 cascades (défaut Bevy) 12,5-12,8 ms · 2 cascades 9,3-9,9 ms · 1 cascade 8,8 ms · sans ombres 6,0 ms · 2 500 cubes avec ombres 10,5 ms, sans ombres 5,2 ms. Les ombres font donc environ la moitié du coût de rendu sur l'iGPU. Passer à 2 cascades en retire un quart. Prochaine étape : un réglage automatique des cascades selon le type de GPU, à confirmer sur PC au repos.
+

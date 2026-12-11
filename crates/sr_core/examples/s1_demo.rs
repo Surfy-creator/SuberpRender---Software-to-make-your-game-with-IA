@@ -1,15 +1,22 @@
 //! S1 demo: 10 000 cubes drop onto a ground under a shadow-casting sun (docs/04 scenario).
 //! `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo` measures every frame from the
 //! spawn until all bodies sleep, then 600 more, and prints both phases with the frames over the
-//! 60 FPS budget.
+//! 60 FPS budget. Variants (docs/04, S1b): `SR_THREADS=4` thread pools of a 4-thread CPU,
+//! `SR_CUBES=2500` fewer cubes, `SR_SHADOWS=0` sun without shadow maps, `SR_CASCADES=2` fewer
+//! shadow cascades (Bevy default 4).
 
-use bevy::{diagnostic::FrameCount, prelude::*};
+use bevy::{
+    diagnostic::FrameCount,
+    light::{CascadeShadowConfig, CascadeShadowConfigBuilder},
+    prelude::*,
+};
 use sr_core::{
     Socle,
     physics::{PhysicsBrick, prelude::*},
-    shadows::ShadowsBrick,
+    shadows::{ShadowSettings, ShadowsBrick, Sun},
 };
 
+/// Cubes in the criterion #1 scene; `SR_CUBES` overrides it.
 const CUBES: usize = 10_000;
 /// Cubes spawn after this many frames, so shader compilation is not counted as physics.
 const WARMUP_FRAMES: u32 = 60;
@@ -26,6 +33,10 @@ struct Measure {
     frames: Vec<(f32, bool)>,
     asleep: usize,
 }
+
+/// Number of cubes this run spawns.
+#[derive(Resource)]
+struct Cubes(usize);
 
 /// Reads an optional positive integer from the environment; exits on a malformed value.
 fn positive_env(name: &str) -> Option<usize> {
@@ -55,11 +66,21 @@ fn main() -> AppExit {
     let mut app = App::new();
     app.add_plugins((plugins, ShadowsBrick::default(), PhysicsBrick))
         .insert_resource(Time::<Fixed>::from_hz(60.0))
+        .insert_resource(Cubes(positive_env("SR_CUBES").unwrap_or(CUBES)))
         .add_systems(Startup, setup_scene)
         .add_systems(
             Update,
             spawn_cubes.run_if(|f: Res<FrameCount>| f.0 == WARMUP_FRAMES),
         );
+    if std::env::var("SR_SHADOWS").as_deref() == Ok("0") {
+        app.add_systems(PostStartup, disable_shadows);
+    }
+    if let Some(cascades) = positive_env("SR_CASCADES") {
+        app.add_systems(
+            PostStartup,
+            move |suns: Query<&mut CascadeShadowConfig, With<Sun>>| set_cascades(suns, cascades),
+        );
+    }
     if let Some(settled_frames) = limit {
         app.insert_resource(Measure {
             settled_frames,
@@ -92,15 +113,35 @@ fn setup_scene(
     ));
 }
 
-/// 25 x 25 x 16 cubes, 0.5 m apart vertically, the lowest layer 3 m above the ground.
+/// Measurement variant: the brick's sun keeps shining but casts no shadow.
+fn disable_shadows(mut suns: Query<&mut DirectionalLight, With<Sun>>) {
+    for mut light in &mut suns {
+        light.shadow_maps_enabled = false;
+    }
+}
+
+/// Measurement variant: same shadow distance as the brick, `cascades` cascades.
+fn set_cascades(mut suns: Query<&mut CascadeShadowConfig, With<Sun>>, cascades: usize) {
+    for mut config in &mut suns {
+        *config = CascadeShadowConfigBuilder {
+            num_cascades: cascades,
+            maximum_distance: ShadowSettings::default().max_distance,
+            ..default()
+        }
+        .build();
+    }
+}
+
+/// 25 x 25 layers of cubes (16 for 10 000), 0.5 m apart vertically, the lowest 3 m above the ground.
 fn spawn_cubes(
+    cubes: Res<Cubes>,
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     let cube = meshes.add(Cuboid::new(1.0, 1.0, 1.0));
     let material = materials.add(Color::srgb(0.85, 0.45, 0.2));
-    for i in 0..CUBES {
+    for i in 0..cubes.0 {
         let (x, z, y) = (i % 25, (i / 25) % 25, i / 625);
         commands.spawn((
             Mesh3d(cube.clone()),
@@ -119,6 +160,7 @@ fn spawn_cubes(
 fn measure(
     time: Res<Time<Real>>,
     bodies: Query<(&RigidBody, Has<Sleeping>)>,
+    window: Single<&Window>,
     mut m: ResMut<Measure>,
     mut exit: MessageWriter<AppExit>,
 ) {
@@ -130,8 +172,11 @@ fn measure(
     let timed_out = time.elapsed_secs() > MAX_SECONDS;
     if m.asleep >= m.settled_frames || timed_out {
         println!(
-            "compute threads: {}",
-            bevy::tasks::ComputeTaskPool::get().thread_num()
+            "compute threads: {} · window {}x{} px · cubes {}",
+            bevy::tasks::ComputeTaskPool::get().thread_num(),
+            window.physical_width(),
+            window.physical_height(),
+            bodies.iter().filter(|(body, _)| body.is_dynamic()).count()
         );
         if timed_out {
             println!(
