@@ -1,7 +1,9 @@
-# 02 — Proposition et architecture (v1, 2026-12-03)
+# 02 — Proposition et architecture (v2, 2026-12-11)
 
 ## Problème et utilisateurs
 Créer des jeux — et des mods — vite, en reliant des **briques** modifiables à chaud, avec des **agents IA** branchables en quelques clics, sur un moteur Rust rapide. Utilisateur principal : un créateur solo assisté par Claude (Claude Code pilote l'éditeur) ; ensuite des moddeurs.
+
+**Cap v2 (demande du créateur, 2026-12-11)** : quelqu'un **sans aucune connaissance** du domaine fabrique un jeu de A à Z avec SuperbRender et Claude. **Premier test** : un bac à sable physique façon Garry's Mod, où l'on importe ses propres assets (exportés de Unity, d'Unreal, de Blender…), avec un éditeur de code intégré branché sur Claude (MCP ou CLI). Ensuite : serveur multijoueur Rust, mondes à l'échelle d'un GTA, 4K/8K, indicateurs de puissance nécessaire.
 
 ## Direction retenue
 **Ne pas réécrire un moteur de zéro.** SuperbRender = une couche « briques + agents + mods + éditeur » au-dessus de **Bevy** (ECS + rendu) et d'un moteur physique Rust. On ajoute ce qui manque à Bevy (éditeur, briques reliables, mods sandboxés, agents) au lieu de refaire ce qu'il fait déjà bien (rendu, ombres, ECS).
@@ -36,8 +38,17 @@ Rust n'ayant pas d'ABI stable, les plugins natifs `.dll` sont réservés au cœu
 **Agents IA** — deux usages de « sur la base de toi » :
 - **Claude construit le jeu** : `sr_mcp` expose l'éditeur en serveur MCP (créer une entité, relier des briques, lancer, capturer). Base existante à évaluer : `bevy_brp_mcp`.
 - **PNJ / systèmes pilotés par IA** : une brique `Agent` (composant) = un prompt + une liste d'**outils autorisés** (les mêmes commandes que les briques) + une mémoire. Fournisseurs : API Claude, ou modèle local (Ollama) pour le hors-ligne. L'agent tourne **hors de la boucle de frame** (tâche asynchrone) : il perçoit un instantané du monde, propose des actions, le moteur les valide. Une réponse lente ne fait jamais chuter les FPS. Budget de coût et limites d'appels par agent.
+- **Éditeur de code intégré (v2)** : panneau d'édition des scripts WASM, rechargés à chaud ; Claude s'y branche par MCP (`sr_mcp`, sur `bevy_remote`) ou par une CLI (`sr`). Le moteur **génère sa propre documentation pour l'IA** (briques, composants, commandes, contrats WIT) : Claude lit comment le jeu est construit au lieu de le deviner.
 
 **« Mods d'autres jeux »** — lecture retenue : (a) tout jeu fait avec SuperbRender est moddable par conception (briques WASM) ; (b) plus tard, des **exporteurs** vers les formats de mod officiels de jeux ciblés (ex. Minecraft data packs, glTF pour assets). **Non-objectif** : s'injecter ou se brancher dans le binaire d'un autre jeu.
+
+**Import d'assets (v2)** — un asset d'un autre moteur ou d'un autre jeu entre par un **format d'échange** : glTF/GLB d'abord (lu par Bevy ; exporteurs officiels : glTFast côté Unity, exporteur glTF intégré côté Unreal), FBX ensuite (`ufbx`), USD plus tard (`openusd`). **Limite fixe** : seulement du contenu dont l'utilisateur a les droits (ses créations, assets sous licence qui permet l'usage hors du moteur d'origine) ; **aucune extraction** d'archives protégées d'un jeu, aucun contournement de DRM, pas de lecture des formats natifs `.uasset` ou prefabs Unity (lecteurs Rust non maintenus, conditions de licence non vérifiées).
+
+**Multijoueur (v2, décision D6)** — serveur Rust **headless et autoritaire** : il garde en mémoire la position de toutes les entités, mais n'envoie à chaque joueur que ce qu'il peut percevoir (**pertinence par zone**) et met en sommeil les zones où personne ne regarde (S1 : tous corps posés 2,4 ms par frame contre ~13 ms éveillés). Côté client, Bevy ne dessine déjà pas ce qui sort du champ de la caméra (culling par frustum, par défaut) ; occlusion GPU (`OcclusionCulling`) et niveaux de détail par distance (`VisibilityRange`) sont disponibles et seront branchés. Crates candidates compatibles Bevy 0.20 : `lightyear` 0.31 (intégration Avian 0.8, gestion d'intérêt) ou `bevy_replicon` 0.45 (+ renet), départagés par mesure au lot serveur.
+
+**Grands mondes (v2, décision D7 à trancher avant de figer les contrats S2)** — en `f32`, l'écart entre deux positions voisines vaut ~0,06 mm à 1 km de l'origine, ~1 mm à 10 km, ~4 mm à 50 km (avant cumul d'erreurs) : au-delà de quelques km, il faut une **origine flottante**. Piste : `big_space` 0.14 (grille d'entiers + `f32` local, compatible Bevy 0.20) pour le rendu, physique `f32` locale autour des joueurs ; alternative : Avian en `f64` (bascule globale, coûte tout le moteur).
+
+**4K / 8K (v2)** — Bevy 0.20 fournit TAA, SMAA, FXAA, affûtage CAS et DLSS (GPU RTX + Vulkan) ; s'y ajoutent la résolution dynamique et la **capture 8K hors écran** (pas besoin d'un écran 8K pour obtenir une image 8K).
 
 **Optimisation** : ECS parallèle, rendu GPU de Bevy, profilage Tracy, tests headless en CI et **mesure de perf locale à chaque brique** (pas de GPU sur les runners CI ; un lot qui dégrade le temps de frame est refusé).
 
@@ -50,8 +61,18 @@ Rust n'ayant pas d'ABI stable, les plugins natifs `.dll` sont réservés au cœu
 4. Une brique Agent (Claude) pilote un PNJ ; temps de frame p99 inchangé (±5 %) pendant les appels.
 5. Claude Code, via MCP, crée une scène jouable (entité + physique + brique) de bout en bout.
 
-## Non-objectifs (v1)
-Moteur de rendu maison · réseau multijoueur · consoles et mobile · injection dans d'autres jeux · marketplace de mods.
+Ajoutés en v2 (« non mesuré » tant qu'un lot ne l'a pas prouvé) :
+6. **Tous les PC Windows** : un adaptateur graphique est trouvé sur chaque chemin (GPU dédié, iGPU, rendu logiciel) sans plantage brut ; l'exe livré n'importe que des DLL système (aucun runtime à installer) ; réglages adaptés au matériel avec un plancher de temps de frame mesuré par chemin. — non mesuré
+7. **Import** : un `.glb` exporté de Unity (glTFast) et un d'Unreal (exporteur glTF) deviennent des objets physiques du bac à sable en moins de 2 minutes, matériaux PBR conservés. — non mesuré
+8. **Bac à sable** : faire apparaître, saisir, déplacer, figer, souder des objets ; annuler ; sauvegarder et recharger la scène. — non mesuré
+9. **Serveur** : un serveur headless tient 10 000 entités et 16 clients puis 64 à 60 Hz (p99 du tick < 16,67 ms) ; le débit par client dépend de ce qu'il perçoit, pas de la taille du monde. — non mesuré
+10. **Indicateurs de puissance** : l'éditeur estime CPU, GPU, VRAM, RAM et débit serveur nécessaires d'une scène à ±25 % de la mesure, sur 3 configurations. — non mesuré
+11. **Monde géant** : une carte de 16 × 16 km traversée à 300 km/h sans frame > 33 ms, précision 1 mm partout. — non mesuré
+12. **4K / 8K** : 4K à p99 ≤ 16,67 ms sur RTX 5070 Ti dans la scène du bac à sable ; capture 8K en une commande. — non mesuré
+13. **Sans connaissance** : une personne qui n'a jamais fait de jeu crée un mini-jeu jouable en moins d'1 h avec Claude. — non mesuré (test utilisateur)
+
+## Non-objectifs
+Moteur de rendu maison · consoles et mobile · injection dans d'autres jeux · extraction d'assets protégés ou lecture des formats natifs Unity/Unreal · marketplace de mods. (Le multijoueur, non-objectif en v1, entre dans le périmètre en v2 : décision D6.)
 
 ## Risques
 Bevy 0.x casse son API à chaque version (mitigation : adaptateur isolé dans `sr_core`) · Component Model WASM jugé lent pour des appels très fréquents (mitigation : appels par lot, mesure au lot S2) · coût des appels LLM (budgets par agent).
