@@ -1,6 +1,7 @@
 //! S1 demo: 10 000 cubes drop onto a ground under a shadow-casting sun (docs/04 scenario).
-//! `SR_FRAMES=900 cargo run --release -p sr_core --example s1_demo` exits after 900 frames and
-//! prints frame times split into "bodies awake" and "all asleep" phases.
+//! `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo` measures every frame from the
+//! spawn until all bodies sleep, then 600 more, and prints both phases with the frames over the
+//! 60 FPS budget.
 
 use bevy::{diagnostic::FrameCount, prelude::*};
 use sr_core::{
@@ -12,12 +13,18 @@ use sr_core::{
 const CUBES: usize = 10_000;
 /// Cubes spawn after this many frames, so shader compilation is not counted as physics.
 const WARMUP_FRAMES: u32 = 60;
+/// Frame budget at 60 FPS.
+const BUDGET_MS: f32 = 1000.0 / 60.0;
+/// The run stops here even if some bodies never fall asleep.
+const MAX_SECONDS: f32 = 120.0;
 
 #[derive(Resource)]
 struct Measure {
-    limit: usize,
-    awake: Vec<f32>,
-    asleep: Vec<f32>,
+    /// Frames to record once every body is asleep.
+    settled_frames: usize,
+    /// One entry per frame from the spawn: (frame time in ms, any dynamic body awake).
+    frames: Vec<(f32, bool)>,
+    asleep: usize,
 }
 
 fn main() {
@@ -47,11 +54,11 @@ fn main() {
         Update,
         spawn_cubes.run_if(|f: Res<FrameCount>| f.0 == WARMUP_FRAMES),
     );
-    if let Some(limit) = limit {
+    if let Some(settled_frames) = limit {
         app.insert_resource(Measure {
-            limit,
-            awake: Vec::new(),
-            asleep: Vec::new(),
+            settled_frames,
+            frames: Vec::new(),
+            asleep: 0,
         })
         .add_systems(
             Update,
@@ -109,35 +116,50 @@ fn measure(
     mut m: ResMut<Measure>,
     mut exit: MessageWriter<AppExit>,
 ) {
-    let ms = time.delta_secs() * 1000.0;
-    let any_awake = bodies
+    let awake = bodies
         .iter()
         .any(|(body, sleeping)| body.is_dynamic() && !sleeping);
-    if any_awake {
-        m.awake.push(ms)
-    } else {
-        m.asleep.push(ms)
-    }
-    if m.awake.len() + m.asleep.len() >= m.limit {
-        report("bodies awake", &m.awake);
-        report("all asleep  ", &m.asleep);
+    m.frames.push((time.delta_secs() * 1000.0, awake));
+    m.asleep += usize::from(!awake);
+    let timed_out = time.elapsed_secs() > MAX_SECONDS;
+    if m.asleep >= m.settled_frames || timed_out {
+        if timed_out {
+            println!("stopped after {MAX_SECONDS} s: bodies still awake");
+        }
+        report("bodies awake", &m.frames, true);
+        report("all asleep  ", &m.frames, false);
         exit.write(AppExit::Success);
     }
 }
 
-fn report(phase: &str, times: &[f32]) {
-    if times.is_empty() {
+/// Prints one phase. Samples are numbered from the spawn: `Time<Real>::delta` read in `Update`
+/// is the previous frame's duration, so sample 1 is the spawn frame and sample 2 the first
+/// physics step with every body.
+fn report(phase: &str, frames: &[(f32, bool)], awake: bool) {
+    let samples: Vec<(usize, f32)> = frames
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| f.1 == awake)
+        .map(|(i, f)| (i + 1, f.0))
+        .collect();
+    let Some(&(worst_at, worst)) = samples.iter().max_by(|a, b| a.1.total_cmp(&b.1)) else {
         println!("{phase}: no frames");
         return;
-    }
-    let mut sorted = times.to_vec();
-    sorted.sort_by(f32::total_cmp);
-    let pct = |p: f32| sorted[((sorted.len() - 1) as f32 * p) as usize];
+    };
+    let over: Vec<String> = samples
+        .iter()
+        .filter(|s| s.1 > BUDGET_MS)
+        .map(|s| format!("#{} {:.1} ms", s.0, s.1))
+        .collect();
+    let mut ms: Vec<f32> = samples.iter().map(|s| s.1).collect();
+    ms.sort_by(f32::total_cmp);
+    let pct = |p: f32| ms[((ms.len() - 1) as f32 * p) as usize];
     println!(
-        "{phase}: {} frames · p50 {:.2} ms · p99 {:.2} ms · worst {:.2} ms",
-        sorted.len(),
+        "{phase}: {} frames · p50 {:.2} ms · p99 {:.2} ms · worst {worst:.2} ms (sample {worst_at}) · over {BUDGET_MS:.2} ms: {} {:?}",
+        ms.len(),
         pct(0.5),
         pct(0.99),
-        pct(1.0)
+        over.len(),
+        &over[..over.len().min(10)]
     );
 }

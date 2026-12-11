@@ -6,9 +6,9 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 
 | # | Brique | Feature cargo | Lot | État |
 |---|---|---|---|---|
-| 0 | Socle : fenêtre, diagnostics (`SocleBrick`) | (toujours) | S1 | livrée |
+| 0 | Socle : plugins Bevy par défaut + fenêtre (`Socle`) | (toujours) | S1 | livrée |
 | 1 | Lumières + ombres en cascades (`ShadowsBrick`) | `shadows` | S1 | livrée |
-| 2 | Physique Avian, pas fixe 60 Hz (`PhysicsBrick`) | `physics` | S1 | livrée |
+| 2 | Physique Avian sur le pas fixe du jeu, rendu interpolé (`PhysicsBrick`) | `physics` | S1 | livrée |
 | — | Système de briques : manifeste, réglages à chaud, mods WASM | — | S2 | — |
 | 3 | Contrôles + caméras (FPS, TPS, orbite) | `input` | S3+ | — |
 | 4 | Personnage (contrôleur) | `character` | | — |
@@ -27,12 +27,13 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 - 10 000 cubes dynamiques (1 m) tombant en pile sur un sol statique, tous éveillés puis en contact.
 - Physique à pas fixe 60 Hz, réglages par défaut de chaque moteur, parallélisme activé.
 - Build `--release`, vsync désactivée, 1 lumière directionnelle avec ombres en cascades.
-- Résultat rapporté : temps de frame p50 et p99 sur 600 frames, matériel (CPU, GPU).
+- Les cubes apparaissent après 60 frames de chauffe (compilation des shaders, non mesurée).
+- Résultat rapporté : chaque frame de l'apparition à la mise en veille de tous les corps, puis 600 frames posées ; par phase p50, p99, pire frame et frames au-dessus de 16,67 ms (avec leur rang) ; matériel (CPU, GPU).
 - La mesure FPS est locale (pas de GPU en CI) ; la CI exécute les tests headless.
 
-## Résultats S1 (2026-12-03, i7-11800H, RTX 3070 Laptop, Windows 11)
+## Résultats S1 (Windows 11 ; matériel indiqué à chaque mesure)
 
-**D4 — Avian contre Rapier** (sans affichage, même scénario, 600 pas à 60 Hz, réglages par défaut : Avian 6 sous-pas, Rapier `TimestepMode::Fixed` 1 sous-pas, parallélisme activé) :
+**D4 — Avian contre Rapier** (2026-12-03, i7-11800H, sans affichage, même scénario, 600 pas à 60 Hz, réglages par défaut : Avian 6 sous-pas, Rapier `TimestepMode::Fixed` 1 sous-pas, parallélisme activé) :
 
 | Moteur | Chute (100 premiers pas) | Piles posées | Mise en veille |
 |---|---|---|---|
@@ -41,7 +42,23 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 
 Choix : **Avian**.
 
-**Critère #1** (`SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo`, horloge réelle, 10 premières frames exclues) : **p50 5,9 ms · p99 8,7-9,5 ms** sur 2 runs → atteint.
+**Critère #1** (2026-12-10, Ryzen 7 9800X3D + RTX 5070 Ti, `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo`, horloge réelle, 3 runs) :
+
+| Phase | Frames | p50 | p99 | Frames > 16,67 ms |
+|---|---|---|---|---|
+| Corps éveillés (chute, impact, mise en veille) | 4 227-4 300 | 2,03 ms | 13,2-13,6 ms | 4 à 9, dont 2 à l'apparition |
+| Tous posés | 600 | 1,9 ms | 2,4 ms | 0 |
+
+Adaptateur utilisé (log Bevy, 2026-12-11) : RTX 5070 Ti, backend Vulkan (préféré par wgpu à DX12).
+
+Sensibilité à la charge (2026-12-11, même machine en usage : navigateur, Discord) : p99 14,0-14,6 ms et 11-12 frames au-dessus sur 2 runs ; p99 18,6 ms et 61 frames au-dessus sur un run lancé juste après un build ; un run plafonné à ~60 Hz (16,6 ms même tout posé, fenêtre sans doute occultée : mesure écartée). Le pas physique (~13 ms sur 16,67 ms) laisse peu de marge dès que le CPU est partagé.
+
+Lecture retenue : **atteint au sens p99 sur PC au repos** (99 % des frames sous 16,67 ms dans chaque phase), **pas sous charge**. **Pas atteint au sens strict** (chaque frame sous 16,67 ms) :
+- apparition des 10 000 corps : frame #2 de 98-102 ms (premier pas physique avec tous les corps), #3 de 21-22 ms (rattrapage du pas fixe) ;
+- pendant les impacts des couches sur le sol (frames #579-740, attribution supposée d'après le rang) : 1 à 6 frames de 17-29 ms ;
+- une frame isolée de 19-21 ms vers #3110-3200, cause non identifiée.
+
 Réserves :
-- démarrage : les 20 premières frames font ~100 ms en moyenne (pire frame 320-335 ms), cause supposée (compilation des shaders, apparition de 10 000 entités), non mesurée ;
 - cas plus dur, piles qui s'effondrent (une couche sur deux décalée de 0,3 m) : p99 180-210 ms → à traiter dans une brique de performance (îlots, CCD, LOD physique).
+
+**D5 — profil de build** (2026-12-10, même démo, 3 runs par profil) : le profil `dist` (`lto = "fat"`, `codegen-units = 1`) fait p50 1,89 ms et p99 12,6-12,8 ms corps éveillés (contre 2,03 ms et 13,2-13,6 ms en `release`), 1,77 ms posés (contre 1,92 ms), binaire 66 Mo (contre 77 Mo), mais 9 min 28 de build complet. Gardé pour les builds livrés et les mesures ; la CI et le travail courant restent en `release`. `panic = "abort"` écarté : une panique côté hôte arrêterait tout le jeu, contraire au critère #3.

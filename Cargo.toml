@@ -11,3 +11,10 @@ repository = "https://github.com/Surfy-creator/SuberpRender---Software-to-make-y
 
 [workspace.lints.rust]
 unsafe_code = "deny"
+
+# D5 (docs/04): shipped builds and perf measurements. Measured against release: frame time
+# -7 % p50, -5 % p99; full build 9.5 min, so CI and daily work stay on release.
+[profile.dist]
+inherits = "release"
+lto = "fat"
+codegen-units = 1
