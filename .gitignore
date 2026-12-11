@@ -2,7 +2,7 @@
 .pipeline/
 .claude/settings.local.json
 # Rust build output
-/target/
+target/
 # Heavy dossier media
 dossier/video/*.mp4
 dossier/video/*.webm

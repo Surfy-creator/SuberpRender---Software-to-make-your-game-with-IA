@@ -39,7 +39,7 @@ Rust n'ayant pas d'ABI stable, les plugins natifs `.dll` sont réservés au cœu
 
 **« Mods d'autres jeux »** — lecture retenue : (a) tout jeu fait avec SuperbRender est moddable par conception (briques WASM) ; (b) plus tard, des **exporteurs** vers les formats de mod officiels de jeux ciblés (ex. Minecraft data packs, glTF pour assets). **Non-objectif** : s'injecter ou se brancher dans le binaire d'un autre jeu.
 
-**Optimisation** : ECS parallèle, rendu GPU de Bevy, profilage Tracy, **budgets de perf en CI** (un lot qui dégrade le temps de frame échoue).
+**Optimisation** : ECS parallèle, rendu GPU de Bevy, profilage Tracy, tests headless en CI et **mesure de perf locale à chaque brique** (pas de GPU sur les runners CI ; un lot qui dégrade le temps de frame est refusé).
 
 **Scalabilité** : workspace cargo, un crate par module, contrats explicites entre eux (événements, WIT), aucun module ne lit les internes d'un autre.
 

@@ -11,6 +11,6 @@ Versions vérifiées par recherche web le 2026-12-03 ; les mentions « non véri
 | **Roblox / Garry's Mod** | Le jeu est la plateforme de mods ; scripts sandboxés | Mods sandboxés, chargés à chaud, partageables | Langage imposé (Lua) |
 | **Wasvy 0.0.9** (Rust) | Mods WASM dans Bevy via wasmtime + Component Model (WIT), rechargement à chaud | Le principe de mods multi-langages isolés | Expérimental : à évaluer, pas à dépendre aveuglément |
 
-**Physique Rust** : Rapier (rapier3d 0.35.x, le plus utilisé, bevy_rapier3d 0.33) et Avian (0.6.x, natif ECS Bevy, plus jeune). Choix au lot S1 par benchmark mesuré.
+**Physique Rust** (versions crates.io du 2026-12-03, compatibles Bevy 0.20) : Rapier (bevy_rapier3d 0.37.0, le plus utilisé) et Avian (avian3d 0.8.0, natif ECS Bevy). Choix mesuré au lot S1 : Avian (D4, docs/04).
 
 Sources : [Bevy 0.20](https://bevy.org/news/bevy-0-20/) · [Bevy 0.19](https://bevy.org/news/bevy-0-19/) · [Bevy 6e anniversaire](https://bevy.org/news/bevys-sixth-birthday/) · [Fyrox 1.0](https://gamefromscratch.com/after-7-years-of-development-fyrox-1-0-is-here/) · [Rapier](https://github.com/dimforge/rapier) · [Avian](https://lib.rs/crates/avian3d) · [Wasvy](https://docs.rs/crate/wasvy/latest) · [bevy_remote](https://docs.rs/bevy_remote) · [bevy_brp_mcp](https://lib.rs/crates/bevy_brp_mcp)

@@ -1,0 +1,26 @@
+[package]
+name = "sr_core"
+description = "SuperbRender core: the engine bricks (socle, shadows, physics) over Bevy."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[features]
+default = ["shadows", "physics"]
+# Brick 1 — lights + shadows (docs/04_Catalogue-Briques.md)
+shadows = []
+# Brick 2 — physics, Avian (decision D4)
+physics = ["dep:avian3d"]
+
+[dependencies]
+bevy = { version = "0.20.1", default-features = false, features = ["default_app", "3d_bevy_render", "std", "bevy_winit", "multi_threaded"] }
+avian3d = { version = "0.8.0", optional = true, default-features = false, features = ["3d", "parry-f32", "parallel"] }
+
+[[example]]
+name = "s1_demo"
+required-features = ["shadows", "physics"]
+
+[lints]
+workspace = true
