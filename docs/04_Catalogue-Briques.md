@@ -33,14 +33,15 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 
 ## Résultats S1 (Windows 11 ; matériel indiqué à chaque mesure)
 
-**D4 — Avian contre Rapier** (2026-12-03, i7-11800H, sans affichage, même scénario, 600 pas à 60 Hz, réglages par défaut : Avian 6 sous-pas, Rapier `TimestepMode::Fixed` 1 sous-pas, parallélisme activé) :
+**D4 — Avian contre Rapier** (`tools/physbench`, sans affichage, 10 000 cubes, 600 pas à 60 Hz, réglages par défaut : Avian 6 sous-pas, Rapier `TimestepMode::Fixed` 1 sous-pas, parallélisme activé).
+Le premier relevé (2026-12-03 : 13,1 / 13,3 ms par pas en chute, 0,6 / 0,9 ms posés) n'a pas de trace du matériel utilisé ; refait le 2026-12-11 sur Ryzen 7 9800X3D, 2 runs identiques à 0,1 ms :
 
-| Moteur | Chute (100 premiers pas) | Piles posées | Mise en veille |
-|---|---|---|---|
-| Avian 0.8.0 | 13,1 ms/pas | 0,6 ms/pas | dès le pas 100 |
-| Rapier 0.37.0 | 13,3 ms/pas | 0,9 ms/pas | après le pas 200 |
+| Moteur | Pas 1-100 (chute) | Pas 100-200 | Posé | Moyenne 600 pas | p99 |
+|---|---|---|---|---|---|
+| Avian 0.8.0 | 7,5 ms | 0,4 ms | 0,4 ms | 1,6 ms | 10,3-10,5 ms |
+| Rapier 0.37.0 | 5,3 ms | 4,3 ms | 0,6 ms | 2,1 ms | 8,1-8,3 ms |
 
-Choix : **Avian**.
+Choix : **Avian** (moyenne -23 %, posé -33 %, en veille dès le pas 100 : un grand monde est surtout au repos). Écart à suivre : le pic de chute de Rapier est 22 % plus bas ; Avian à 4 sous-pas sera mesuré au lot perf.
 
 **Critère #1** (2026-12-10, Ryzen 7 9800X3D + RTX 5070 Ti, `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo`, horloge réelle, 3 runs) :
 
