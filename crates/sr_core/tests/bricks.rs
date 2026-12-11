@@ -246,12 +246,13 @@ fn physics_brick_keeps_a_turn_without_moving_the_body() {
     }
 }
 
-/// A sleeping body hit by another wakes up, is eased again while it moves, then sleeps again.
+/// A sleeping body hit by another wakes up, is eased again while it moves (at 30 Hz drawn at
+/// 60 FPS it moves on consecutive frames, not only on step frames), then sleeps again.
 #[cfg(feature = "physics")]
 #[test]
 fn physics_brick_wakes_a_sleeping_body_hit_by_another() {
     use sr_core::physics::prelude::*;
-    let (mut app, _, low) = drop_cube(60.0);
+    let (mut app, _, low) = drop_cube(30.0);
     for _ in 0..300 {
         app.update();
     }
@@ -265,24 +266,86 @@ fn physics_brick_wakes_a_sleeping_body_hit_by_another() {
             Collider::cuboid(0.5, 0.5, 0.5),
         ))
         .id();
-    let (mut woke, mut eased_frames) = (false, 0);
-    let mut last = app.world().get::<Transform>(low).unwrap().translation;
+    let (mut woke, mut run, mut longest_run) = (false, 0, 0);
+    let mut last = *app.world().get::<Transform>(low).unwrap();
     for _ in 0..600 {
         app.update();
         woke |= !asleep(&app, low);
-        let now = app.world().get::<Transform>(low).unwrap().translation;
-        eased_frames += usize::from(now != last);
+        let now = *app.world().get::<Transform>(low).unwrap();
+        run = if now != last { run + 1 } else { 0 };
+        longest_run = longest_run.max(run);
         last = now;
     }
     assert!(woke, "the hit body never woke");
     assert!(
-        eased_frames > 10,
-        "the hit body moved on {eased_frames} frames only"
+        longest_run >= 3,
+        "the hit body moved on {longest_run} frames in a row at most: not eased"
     );
     assert!(
         asleep(&app, low) && asleep(&app, top),
         "the stack did not fall asleep again"
     );
+}
+
+/// A game that drives a body every frame (a kinematic platform, a dragged prop) leaves it where
+/// it last put it, not at a past eased pose; a dynamic body dragged along x still falls.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_keeps_bodies_the_game_drives_every_frame() {
+    use sr_core::physics::prelude::*;
+    #[derive(Component)]
+    struct Driven;
+    #[derive(Resource)]
+    struct Driving(bool);
+    fn drive(driving: Res<Driving>, mut bodies: Query<&mut Transform, With<Driven>>) {
+        if driving.0 {
+            for mut transform in &mut bodies {
+                transform.translation.x += 0.05; // 3 m/s at 60 FPS
+            }
+        }
+    }
+    for hz in [30.0, 64.0] {
+        for kind in [RigidBody::KinematicPositionBased, RigidBody::Dynamic] {
+            let (mut app, _, _) = drop_cube(hz);
+            let mut spawn = |z: f32, kind: RigidBody| {
+                let at = Transform::from_xyz(0.0, 20.0, z); // high: no landing in this test
+                let cube = Collider::cuboid(0.5, 0.5, 0.5);
+                app.world_mut().spawn((at, kind, cube)).id()
+            };
+            let (body, free) = (spawn(3.0, kind), spawn(-3.0, RigidBody::Dynamic));
+            app.world_mut().entity_mut(body).insert(Driven);
+            app.insert_resource(Driving(true))
+                .add_systems(Update, drive);
+            for _ in 0..40 {
+                app.update();
+            }
+            let at = |app: &App, body| app.world().get::<Transform>(body).unwrap().translation;
+            let (driven_to, free_at) = (at(&app, body), at(&app, free));
+            assert!(
+                (driven_to.x - 2.0).abs() < 0.01,
+                "{hz} Hz {kind:?}: driven to {driven_to}, expected x = 2"
+            );
+            let expected_y = if kind == RigidBody::Dynamic {
+                free_at.y
+            } else {
+                20.0
+            };
+            assert!(
+                (driven_to.y - expected_y).abs() < 0.3,
+                "{hz} Hz {kind:?}: driven to y = {}, expected about {expected_y}",
+                driven_to.y
+            );
+            app.insert_resource(Driving(false));
+            for _ in 0..20 {
+                app.update();
+            }
+            assert!(
+                (at(&app, body).x - driven_to.x).abs() < 0.01,
+                "{hz} Hz {kind:?}: left at {driven_to}, then found at {}",
+                at(&app, body)
+            );
+        }
+    }
 }
 
 /// Rendering eases a moving body between fixed steps: at 30 Hz drawn at 60 FPS, every frame moves

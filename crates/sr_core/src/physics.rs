@@ -101,24 +101,34 @@ fn skip_easing_at_rest(
     }
 }
 
-/// When the last ease ran: a transform changed after it was changed by the game.
+/// The last ease: when it ran (a transform changed later was changed by the game) and how far
+/// between two steps it eased (a game may change its fixed rate before the next one).
 #[derive(Resource, Default)]
-struct EasedAt(Tick);
-
-fn note_ease(mut eased: ResMut<EasedAt>, tick: SystemChangeTick) {
-    eased.0 = tick.this_run();
+struct EasedAt {
+    tick: Tick,
+    overstep: f32,
 }
+
+fn note_ease(mut eased: ResMut<EasedAt>, time: Res<Time<Fixed>>, tick: SystemChangeTick) {
+    *eased = EasedAt {
+        tick: tick.this_run(),
+        overstep: time.overstep_fraction(),
+    };
+}
+
+/// A rigid body whose transform changed.
+type ChangedBody = (Changed<Transform>, With<RigidBody>);
 
 /// A pose the game wrote over an eased body (a teleport) must survive. Before the fixed steps, the
 /// body still holds last frame's eased pose, and the crate checks for game writes only after the
 /// steps: by then the first step has put the eased end pose back, and Rapier never sees the move.
-/// So this runs before the steps, on bodies the game changed since the ease. A pose other than the
-/// eased one (`Time<Fixed>`'s overstep has not moved since) is a teleport: easing stops. The same
-/// pose (a touch that moves nothing) goes to the end pose the next step starts from anyway, which
-/// the crate's own check also takes for no move, also on frames with no step. Translation and
-/// rotation are judged apart: turning a body does not send it back to its eased position.
+/// So this runs before the steps, on bodies the game changed since the ease. What the game left as
+/// eased (a touch that moves nothing, or the axes a drag along x did not change) goes to the end
+/// pose the next step starts from anyway, which the crate's own check also takes for no move,
+/// also on frames with no step; what it changed is a teleport, and easing stops. Position axes
+/// and rotation are judged apart: dragging a body along x lets it fall, and turning it does not
+/// send it back to its eased position.
 fn keep_teleports(
-    time: Res<Time<Fixed>>,
     eased: Res<EasedAt>,
     tick: SystemChangeTick,
     mut bodies: Query<
@@ -127,23 +137,24 @@ fn keep_teleports(
             &mut TranslationEasingState,
             &mut RotationEasingState,
         ),
-        Changed<Transform>,
+        ChangedBody,
     >,
 ) {
-    let overstep = time.overstep_fraction();
+    let overstep = eased.overstep;
     bodies
         .par_iter_mut()
         .for_each(|(mut transform, mut translation, mut rotation)| {
             if !transform
                 .last_changed()
-                .is_newer_than(eased.0, tick.this_run())
+                .is_newer_than(eased.tick, tick.this_run())
             {
                 return; // last written by the ease itself
             }
             if let (Some(start), Some(end)) = (translation.start, translation.end) {
-                if transform.translation == start.lerp(end, overstep) {
-                    transform.translation = end;
-                } else {
+                let written = transform.translation;
+                let untouched = written.cmpeq(start.lerp(end, overstep));
+                transform.translation = Vec3::select(untouched, end, written);
+                if !untouched.all() {
                     *translation = TranslationEasingState::default();
                 }
             }
