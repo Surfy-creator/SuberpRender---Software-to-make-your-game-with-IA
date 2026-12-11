@@ -78,7 +78,9 @@ fn main() -> AppExit {
     if let Some(cascades) = positive_env("SR_CASCADES") {
         app.add_systems(
             PostStartup,
-            move |suns: Query<&mut CascadeShadowConfig, With<Sun>>| set_cascades(suns, cascades),
+            move |suns: Query<(&mut DirectionalLight, &mut CascadeShadowConfig), With<Sun>>| {
+                set_cascades(suns, cascades)
+            },
         );
     }
     if let Some(settled_frames) = limit {
@@ -120,9 +122,13 @@ fn disable_shadows(mut suns: Query<&mut DirectionalLight, With<Sun>>) {
     }
 }
 
-/// Measurement variant: same shadow distance as the brick, `cascades` cascades.
-fn set_cascades(mut suns: Query<&mut CascadeShadowConfig, With<Sun>>, cascades: usize) {
-    for mut config in &mut suns {
+/// Measurement variant: shadows on, same distance as the brick, `cascades` cascades.
+fn set_cascades(
+    mut suns: Query<(&mut DirectionalLight, &mut CascadeShadowConfig), With<Sun>>,
+    cascades: usize,
+) {
+    for (mut light, mut config) in &mut suns {
+        light.shadow_maps_enabled = true;
         *config = CascadeShadowConfigBuilder {
             num_cascades: cascades,
             maximum_distance: ShadowSettings::default().max_distance,

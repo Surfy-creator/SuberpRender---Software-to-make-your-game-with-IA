@@ -28,6 +28,14 @@ jobs:
       - run: cargo clippy --workspace --locked --all-targets --all-features -- -D warnings
       - run: cargo test --workspace --locked
       - run: cargo build --workspace --locked --release
+      - run: cargo build --locked --release -p sr_core --example s1_demo
+      - name: The exe imports only Windows system DLLs (no Visual C++ runtime to install, docs/04)
+        shell: pwsh
+        run: |
+          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find 'VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe' | Select-Object -First 1
+          $deps = & $dumpbin /dependents target\release\examples\s1_demo.exe
+          $deps
+          if ($deps -match 'VCRUNTIME|MSVCP|api-ms-win-crt') { throw 'the exe needs the Visual C++ runtime' }
 
   audit:
     runs-on: ubuntu-latest

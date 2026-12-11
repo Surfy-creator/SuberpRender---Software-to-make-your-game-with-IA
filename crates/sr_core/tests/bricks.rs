@@ -146,3 +146,47 @@ fn physics_brick_drops_a_cube_onto_the_ground() {
 fn physics_brick_follows_the_games_fixed_rate() {
     cube_falls_rests_and_sleeps(30.0);
 }
+
+/// A game moves a falling (awake) body by writing its transform, as a respawn does: the body must
+/// end up there, not be put back by the rendering ease, whatever the fixed rate.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_keeps_a_teleport_of_an_awake_body() {
+    for hz in [30.0, 60.0, 64.0] {
+        let (mut app, _, cube) = drop_cube(hz);
+        for _ in 0..15 {
+            app.update(); // 0.25 s: still falling
+        }
+        app.world_mut()
+            .get_mut::<Transform>(cube)
+            .unwrap()
+            .translation = Vec3::new(5.0, 5.0, 0.0);
+        for _ in 0..10 {
+            app.update();
+        }
+        let at = app.world().get::<Transform>(cube).unwrap().translation;
+        assert!(
+            (at.x - 5.0).abs() < 0.01 && at.y > 4.0,
+            "{hz} Hz: the teleported cube should fall from (5, 5), got {at}"
+        );
+    }
+}
+
+/// A game that already eases transforms, or spawned a body first, can still add the brick.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_joins_an_app_that_already_eases_and_has_bodies() {
+    use bevy_transform_interpolation::prelude::TransformInterpolationPlugin;
+    use sr_core::physics::{PhysicsBrick, prelude::*};
+    let mut app = headless_app();
+    app.add_plugins(TransformInterpolationPlugin::default());
+    app.world_mut().spawn((
+        Transform::default(),
+        RigidBody::Dynamic,
+        Collider::ball(0.5),
+    ));
+    app.add_plugins(PhysicsBrick);
+    app.finish();
+    app.cleanup();
+    app.update();
+}
