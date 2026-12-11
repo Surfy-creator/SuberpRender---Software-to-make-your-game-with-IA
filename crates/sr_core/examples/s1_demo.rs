@@ -27,33 +27,39 @@ struct Measure {
     asleep: usize,
 }
 
-fn main() -> AppExit {
-    let limit = match std::env::var("SR_FRAMES") {
-        Err(_) => None,
-        Ok(v) => match v.parse::<usize>() {
-            Ok(n) if n > 0 => Some(n),
-            _ => {
-                eprintln!("SR_FRAMES must be a positive integer, got {v:?}");
-                std::process::exit(2);
-            }
-        },
-    };
-    let mut app = App::new();
-    app.add_plugins((
-        Socle {
-            title: "SuperbRender — S1".into(),
-            vsync: limit.is_none(),
+/// Reads an optional positive integer from the environment; exits on a malformed value.
+fn positive_env(name: &str) -> Option<usize> {
+    let v = std::env::var(name).ok()?;
+    match v.parse::<usize>() {
+        Ok(n) if n > 0 => Some(n),
+        _ => {
+            eprintln!("{name} must be a positive integer, got {v:?}");
+            std::process::exit(2);
         }
-        .plugins(),
-        ShadowsBrick::default(),
-        PhysicsBrick,
-    ))
-    .insert_resource(Time::<Fixed>::from_hz(60.0))
-    .add_systems(Startup, setup_scene)
-    .add_systems(
-        Update,
-        spawn_cubes.run_if(|f: Res<FrameCount>| f.0 == WARMUP_FRAMES),
-    );
+    }
+}
+
+fn main() -> AppExit {
+    let limit = positive_env("SR_FRAMES");
+    let mut plugins = Socle {
+        title: "SuperbRender — S1".into(),
+        vsync: limit.is_none(),
+    }
+    .plugins();
+    // `SR_THREADS=4` gives Bevy the thread pools of a 4-thread CPU (the cores stay this machine's).
+    if let Some(threads) = positive_env("SR_THREADS") {
+        plugins = plugins.set(TaskPoolPlugin {
+            task_pool_options: TaskPoolOptions::with_num_threads(threads),
+        });
+    }
+    let mut app = App::new();
+    app.add_plugins((plugins, ShadowsBrick::default(), PhysicsBrick))
+        .insert_resource(Time::<Fixed>::from_hz(60.0))
+        .add_systems(Startup, setup_scene)
+        .add_systems(
+            Update,
+            spawn_cubes.run_if(|f: Res<FrameCount>| f.0 == WARMUP_FRAMES),
+        );
     if let Some(settled_frames) = limit {
         app.insert_resource(Measure {
             settled_frames,
@@ -123,6 +129,10 @@ fn measure(
     m.asleep += usize::from(!awake);
     let timed_out = time.elapsed_secs() > MAX_SECONDS;
     if m.asleep >= m.settled_frames || timed_out {
+        println!(
+            "compute threads: {}",
+            bevy::tasks::ComputeTaskPool::get().thread_num()
+        );
         if timed_out {
             println!(
                 "stopped after {MAX_SECONDS} s: {} of {} settled frames",

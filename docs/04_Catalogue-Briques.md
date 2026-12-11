@@ -65,3 +65,27 @@ Réserves :
 - cas plus dur, piles qui s'effondrent (une couche sur deux décalée de 0,3 m) : p99 180-210 ms → à traiter dans une brique de performance (îlots, CCD, LOD physique).
 
 **D5 — profil de build** (2026-12-10, même démo, 3 runs par profil) : le profil `dist` (`lto = "fat"`, `codegen-units = 1`) fait p50 1,89 ms et p99 12,6-12,8 ms corps éveillés (contre 2,03 ms et 13,2-13,6 ms en `release`), 1,77 ms posés (contre 1,92 ms), binaire 66 Mo (contre 77 Mo), mais 9 min 28 de build complet. Gardé pour les builds livrés et les mesures ; la CI et le travail courant restent en `release`. `panic = "abort"` écarté : une panique côté hôte arrêterait tout le jeu, contraire au critère #3.
+
+## S1b — mesure de référence « tout PC Windows » (2026-12-11, avant tout changement)
+
+Même démo et même scène (critère #1, 10 000 cubes, ombres), même machine (Ryzen 7 9800X3D, RTX 5070 Ti, iGPU AMD Radeon intégré au CPU), un run par ligne, charge CPU relevée avant chaque run entre 0 et 35 %. Variantes par variables d'environnement lues par Bevy (`WGPU_ADAPTER_NAME`, `WGPU_BACKEND`, `WGPU_FORCE_FALLBACK_ADAPTER`) et par la démo (`SR_THREADS` : réserves de threads Bevy d'un CPU à N threads). Le masque d'affinité (processus limité à 4 processeurs logiques, hérité du shell PowerShell) est ce qui approche le mieux un CPU à 4 threads : `SR_THREADS` seul laisse 16 threads matériels au thread principal, au rendu et au pool rayon de parry (feature `parallel` d'Avian). Windows ne réduit pas `available_parallelism` sous affinité : Bevy voit toujours 16 threads.
+
+| Configuration | Adaptateur (backend) | Éveillés p50 / p99, frames > 16,67 ms | Posés p50 / p99 |
+|---|---|---|---|
+| Défaut | RTX 5070 Ti (Vulkan) | 2,0 / 12,6-12,8 ms, 4-5 | 1,9 / 2,4 ms |
+| DX12 forcé | RTX 5070 Ti (DX12) | 2,4 / 13,2 ms, 9 (deux de 255-261 ms à la frame #111) | 2,3 / 2,6 ms |
+| iGPU | AMD Radeon (Vulkan) | 12,4 / 15,2 ms, 11 | 12,4 / 13,6 ms |
+| iGPU + DX12 | AMD Radeon (DX12) | 23,3 / 34,8 ms, 474 | 25,7 / 34,4 ms |
+| `SR_THREADS=4` seul (2 threads de calcul, borne basse) | RTX 5070 Ti (Vulkan) | 2,6 / 147 ms, 152 | 2,5 / 3,3 ms |
+| iGPU + `SR_THREADS=4` seul | AMD Radeon (Vulkan) | 12,9 / 167 ms, 150 | 12,4 / 13,1 ms |
+| **CPU à 4 threads** (affinité 4 + `SR_THREADS=4`) | RTX 5070 Ti (Vulkan) | 2,9 / **251 ms**, 86 | 2,8 / 3,9 ms |
+| Affinité 4, réserves par défaut (8 threads de calcul) | RTX 5070 Ti (Vulkan) | 3,7 / **35 ms**, 179 | 2,5 / 3,3 ms |
+| Rendu logiciel | Microsoft Basic Render Driver (DX12, WARP) | 728 / 815-817 ms (1,4 FPS), 2 runs | 724 / 742-769 ms, arrêt à 120 s (code 1) |
+
+Lecture :
+- **Vulkan d'abord.** Bevy le choisit déjà par défaut. DX12 coûte 2 fois plus cher sur l'iGPU AMD et donne des à-coups de 255 ms sur la RTX. On le garde en secours.
+- **Le GPU intégré tient 60 FPS au p99 avec peu de marge** (12,4 ms médian, la scène est limitée par le rendu). Il faudra un réglage de qualité automatique.
+- **Le CPU est le vrai mur.** Sur un CPU à 4 threads, la physique de 10 000 corps éveillés passe de 13 à 251 ms au p99. Les pas fixes en retard s'accumulent d'une frame à l'autre. La décision D4 (Rapier 5 fois moins cher) pèse donc d'abord pour les petits PC.
+- **Levier à mesurer : la répartition des threads.** Sur 4 threads, Bevy ne donne que 2 threads au calcul (1 aux E/S, 1 à l'asynchrone). Avec 8 threads de calcul sur les mêmes 4 processeurs, le p99 tombe à 35 ms. Un seul run par ligne, à confirmer avant d'en faire un réglage du socle.
+- **En rendu logiciel forcé (proxy d'un PC sans GPU, pas encore testé sur un vrai), le moteur tourne mais n'est pas jouable** à cette échelle (WARP, 1,4 FPS). Bevy avertit (B0006) sans planter. Il faudra un budget de scène réduit dans ce cas.
+- **L'exe dépend de `VCRUNTIME140.dll`** (Visual C++ Redistributable), absent d'un Windows neuf. Les `api-ms-win-crt-*` font partie de Windows 10 et 11.

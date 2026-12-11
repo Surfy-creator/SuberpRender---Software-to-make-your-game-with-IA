@@ -16,6 +16,7 @@ Rust (workspace cargo) sur Bevy 0.20 · physique Avian 0.8 (D4, docs/04) · mods
 
 Hors CI (en local, GPU) :
 - Démo et mesure du critère #1 : `SR_FRAMES=600 cargo run --release -p sr_core --example s1_demo` (sans `SR_FRAMES` : fenêtre libre, vsync)
+- Variantes matériel (S1b, docs/04) : `WGPU_ADAPTER_NAME=radeon` (iGPU), `WGPU_BACKEND=dx12`, `WGPU_FORCE_FALLBACK_ADAPTER=1` (rendu logiciel), `SR_THREADS=4` (CPU à 4 threads) ; une mesure dépassant 120 s sort en code 1
 - Build livré : `--profile dist` au lieu de `--release` (LTO fat, D5 ; ~10 min de build complet, environ 5 % plus rapide à l'exécution)
 - Banc physique D4 : `cargo run --release -- avian` (ou `rapier`) dans `tools/physbench` (workspace séparé : ni fmt, ni clippy, ni audit de la CI)
 
