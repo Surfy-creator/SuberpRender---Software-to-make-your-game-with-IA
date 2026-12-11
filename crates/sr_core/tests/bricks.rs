@@ -172,14 +172,87 @@ fn physics_brick_keeps_a_teleport_of_an_awake_body() {
     }
 }
 
-/// A game that already eases transforms, or spawned a body first, can still add the brick.
+/// Rendering eases a moving body between fixed steps: at 30 Hz drawn at 60 FPS, every frame moves
+/// it, also once it has slept and been woken (here by a teleport).
 #[cfg(feature = "physics")]
 #[test]
-fn physics_brick_joins_an_app_that_already_eases_and_has_bodies() {
+fn physics_brick_eases_moving_bodies_between_steps() {
+    fn assert_falls_every_frame(app: &mut App, body: Entity, when: &str) {
+        let mut last = app.world().get::<Transform>(body).unwrap().translation.y;
+        for frame in 0..8 {
+            app.update();
+            let y = app.world().get::<Transform>(body).unwrap().translation.y;
+            assert!(y < last, "{when}, frame {frame}: y went from {last} to {y}");
+            last = y;
+        }
+    }
+    let (mut app, _, cube) = drop_cube(30.0);
+    for _ in 0..10 {
+        app.update();
+    }
+    assert_falls_every_frame(&mut app, cube, "first fall");
+    for _ in 0..300 {
+        app.update();
+    }
+    use sr_core::physics::prelude::Sleeping;
+    assert!(app.world().get::<Sleeping>(cube).unwrap().sleeping);
+    app.world_mut()
+        .get_mut::<Transform>(cube)
+        .unwrap()
+        .translation = Vec3::new(0.0, 5.0, 0.0);
+    for _ in 0..4 {
+        app.update();
+    }
+    assert_falls_every_frame(&mut app, cube, "after waking");
+}
+
+/// A game's own Rapier timestep (here 4 substeps) is kept; only its `dt` follows `Time<Fixed>`.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_keeps_a_games_rapier_timestep() {
+    use bevy_rapier3d::prelude::TimestepMode;
+    use sr_core::physics::PhysicsBrick;
+    let mut app = headless_app();
+    app.insert_resource(TimestepMode::Fixed {
+        dt: 0.5,
+        substeps: 4,
+    })
+    .insert_resource(Time::<Fixed>::from_hz(30.0))
+    .add_plugins(PhysicsBrick);
+    app.finish();
+    app.cleanup();
+    for _ in 0..4 {
+        app.update();
+    }
+    match *app.world().resource::<TimestepMode>() {
+        TimestepMode::Fixed { dt, substeps } => {
+            assert_eq!(substeps, 4);
+            assert!((dt - 1.0 / 30.0).abs() < 1e-6, "dt {dt}");
+        }
+        ref other => panic!("timestep mode replaced: {other:?}"),
+    }
+}
+
+/// A game that already eases transforms can still add the brick.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_joins_an_app_that_already_eases() {
     use bevy_transform_interpolation::prelude::TransformInterpolationPlugin;
+    use sr_core::physics::PhysicsBrick;
+    let mut app = headless_app();
+    app.add_plugins((TransformInterpolationPlugin::default(), PhysicsBrick));
+    app.finish();
+    app.cleanup();
+    app.update();
+}
+
+/// A body spawned before the brick does not make adding it panic (a warning says why bodies are
+/// then neither eased nor reported asleep).
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_joins_an_app_that_already_has_a_body() {
     use sr_core::physics::{PhysicsBrick, prelude::*};
     let mut app = headless_app();
-    app.add_plugins(TransformInterpolationPlugin::default());
     app.world_mut().spawn((
         Transform::default(),
         RigidBody::Dynamic,

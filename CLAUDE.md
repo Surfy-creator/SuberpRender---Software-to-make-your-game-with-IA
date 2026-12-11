@@ -12,6 +12,7 @@ Rust (workspace cargo) sur Bevy 0.20 · physique Rapier (`bevy_rapier3d` 0.37, D
 - `cargo fmt --all --check`
 - `cargo clippy --workspace --locked --all-targets -- -D warnings`, puis la même avec `--no-default-features` et avec `--all-features` (chaque brique est optionnelle)
 - `cargo test --workspace --locked` · `cargo build --workspace --locked --release`
+- `dumpbin /dependents` sur l'exe de démo release : échoue s'il importe le runtime Visual C++ (`VCRUNTIME`, `MSVCP`, `api-ms-win-crt`)
 - `cargo audit --deny warnings` (ignores justifiés dans `.cargo/audit.toml`) · gitleaks (CI seulement)
 
 Hors CI (en local, GPU) :
