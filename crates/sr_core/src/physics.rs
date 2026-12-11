@@ -2,12 +2,15 @@
 //! a 4-core CPU, same stacks left standing). Physics steps on the app's fixed timestep
 //! (`Time<Fixed>`, Bevy default 64 Hz), which stays the game's; rendering eases bodies between steps.
 
-use bevy::{app::RunFixedMainLoopSystems, prelude::*};
+use bevy::{
+    app::RunFixedMainLoopSystems,
+    ecs::{change_detection::Tick, component::RequiredComponentsError, system::SystemChangeTick},
+    prelude::*,
+};
 use bevy_rapier3d::prelude::*;
 use bevy_transform_interpolation::{
     RotationEasingState, TransformEasingSystems, TranslationEasingState,
     prelude::{RotationInterpolation, TransformInterpolationPlugin, TranslationInterpolation},
-    reset_easing_states_on_transform_change,
 };
 
 /// Re-exports games use to add bodies and colliders.
@@ -40,13 +43,15 @@ impl Plugin for PhysicsBrick {
             FixedLast,
             skip_easing_at_rest.after(TransformEasingSystems::UpdateEnd),
         )
-        // The crate runs this check only before its easing, after the fixed steps: by then their
-        // first one has put the eased pose back over a transform the game wrote (a teleport),
-        // and Rapier never sees the move. Run it before the fixed steps too.
+        .init_resource::<EasedAt>()
         .add_systems(
             RunFixedMainLoop,
-            reset_easing_states_on_transform_change
-                .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+            (
+                keep_teleports.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                note_ease
+                    .after(TransformEasingSystems::Ease)
+                    .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
+            ),
         );
         // Every body reports whether it sleeps, and is eased between steps (its scale never moves).
         // `try_`: a body spawned before the brick, or a game registering the same, must not panic.
@@ -56,8 +61,13 @@ impl Plugin for PhysicsBrick {
             app.try_register_required_components::<RigidBody, TranslationInterpolation>(),
             app.try_register_required_components::<RigidBody, RotationInterpolation>(),
         ] {
-            if let Err(error) = registered {
-                warn!("PhysicsBrick: {error}; add the brick before spawning bodies");
+            match registered {
+                // Already required: the game asked for the same.
+                Ok(()) | Err(RequiredComponentsError::DuplicateRegistration(..)) => {}
+                Err(error @ RequiredComponentsError::ArchetypeExists(_)) => {
+                    warn!("PhysicsBrick: {error}; add the brick before spawning bodies");
+                }
+                Err(error) => warn!("PhysicsBrick: {error}"),
             }
         }
     }
@@ -89,4 +99,60 @@ fn skip_easing_at_rest(
             rotation.end = None;
         }
     }
+}
+
+/// When the last ease ran: a transform changed after it was changed by the game.
+#[derive(Resource, Default)]
+struct EasedAt(Tick);
+
+fn note_ease(mut eased: ResMut<EasedAt>, tick: SystemChangeTick) {
+    eased.0 = tick.this_run();
+}
+
+/// A pose the game wrote over an eased body (a teleport) must survive. Before the fixed steps, the
+/// body still holds last frame's eased pose, and the crate checks for game writes only after the
+/// steps: by then the first step has put the eased end pose back, and Rapier never sees the move.
+/// So this runs before the steps, on bodies the game changed since the ease. A pose other than the
+/// eased one (`Time<Fixed>`'s overstep has not moved since) is a teleport: easing stops. The same
+/// pose (a touch that moves nothing) goes to the end pose the next step starts from anyway, which
+/// the crate's own check also takes for no move, also on frames with no step. Translation and
+/// rotation are judged apart: turning a body does not send it back to its eased position.
+fn keep_teleports(
+    time: Res<Time<Fixed>>,
+    eased: Res<EasedAt>,
+    tick: SystemChangeTick,
+    mut bodies: Query<
+        (
+            &mut Transform,
+            &mut TranslationEasingState,
+            &mut RotationEasingState,
+        ),
+        Changed<Transform>,
+    >,
+) {
+    let overstep = time.overstep_fraction();
+    bodies
+        .par_iter_mut()
+        .for_each(|(mut transform, mut translation, mut rotation)| {
+            if !transform
+                .last_changed()
+                .is_newer_than(eased.0, tick.this_run())
+            {
+                return; // last written by the ease itself
+            }
+            if let (Some(start), Some(end)) = (translation.start, translation.end) {
+                if transform.translation == start.lerp(end, overstep) {
+                    transform.translation = end;
+                } else {
+                    *translation = TranslationEasingState::default();
+                }
+            }
+            if let (Some(start), Some(end)) = (rotation.start, rotation.end) {
+                if transform.rotation == start.slerp(end, overstep) {
+                    transform.rotation = end;
+                } else {
+                    *rotation = RotationEasingState::default();
+                }
+            }
+        });
 }

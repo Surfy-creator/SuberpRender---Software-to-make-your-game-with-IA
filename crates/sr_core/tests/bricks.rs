@@ -172,6 +172,119 @@ fn physics_brick_keeps_a_teleport_of_an_awake_body() {
     }
 }
 
+/// A game system that marks a body's transform changed without moving it (a generic "touch")
+/// changes nothing: the body falls as fast as an untouched one, and sleeps once at rest.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_ignores_a_touch_that_does_not_move_a_body() {
+    use sr_core::physics::prelude::{RigidBody, Sleeping};
+    fn touch(mut bodies: Query<&mut Transform, With<RigidBody>>) {
+        for mut transform in &mut bodies {
+            transform.set_changed();
+        }
+    }
+    for hz in [30.0, 60.0, 64.0] {
+        let (mut free, _, free_cube) = drop_cube(hz);
+        let (mut touched, _, touched_cube) = drop_cube(hz);
+        touched.add_systems(Update, touch);
+        for _ in 0..30 {
+            free.update();
+            touched.update();
+        }
+        let y = |app: &App, cube| app.world().get::<Transform>(cube).unwrap().translation.y;
+        let (free_y, touched_y) = (y(&free, free_cube), y(&touched, touched_cube));
+        assert!(
+            (free_y - touched_y).abs() < 1e-4,
+            "{hz} Hz: touched cube at y = {touched_y}, untouched at {free_y}"
+        );
+        for _ in 0..400 {
+            touched.update();
+        }
+        assert!(
+            touched
+                .world()
+                .get::<Sleeping>(touched_cube)
+                .unwrap()
+                .sleeping,
+            "{hz} Hz: the touched cube never fell asleep (y = {})",
+            y(&touched, touched_cube)
+        );
+    }
+}
+
+/// A game that only turns a falling body keeps its turn, and the body falls as fast as an
+/// untouched one (turning it must not send it back to its eased, past position).
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_keeps_a_turn_without_moving_the_body() {
+    use sr_core::physics::prelude::RigidBody;
+    fn turn(mut bodies: Query<&mut Transform, With<RigidBody>>) {
+        for mut transform in &mut bodies {
+            if transform.translation.y > 0.0 {
+                transform.rotate_y(0.01); // the cube, not the ground
+            }
+        }
+    }
+    for hz in [30.0, 60.0, 64.0] {
+        let (mut free, _, free_cube) = drop_cube(hz);
+        let (mut turned, _, turned_cube) = drop_cube(hz);
+        turned.add_systems(Update, turn);
+        for _ in 0..30 {
+            free.update();
+            turned.update();
+        }
+        let pose = |app: &App, cube| *app.world().get::<Transform>(cube).unwrap();
+        let (free_pose, turned_pose) = (pose(&free, free_cube), pose(&turned, turned_cube));
+        assert!(
+            (free_pose.translation.y - turned_pose.translation.y).abs() < 1e-3,
+            "{hz} Hz: turned cube at y = {}, untouched at {}",
+            turned_pose.translation.y,
+            free_pose.translation.y
+        );
+        let (yaw, _, _) = turned_pose.rotation.to_euler(EulerRot::YXZ);
+        assert!(yaw > 0.1, "{hz} Hz: the turn was lost (yaw {yaw})");
+    }
+}
+
+/// A sleeping body hit by another wakes up, is eased again while it moves, then sleeps again.
+#[cfg(feature = "physics")]
+#[test]
+fn physics_brick_wakes_a_sleeping_body_hit_by_another() {
+    use sr_core::physics::prelude::*;
+    let (mut app, _, low) = drop_cube(60.0);
+    for _ in 0..300 {
+        app.update();
+    }
+    let asleep = |app: &App, body| app.world().get::<Sleeping>(body).unwrap().sleeping;
+    assert!(asleep(&app, low));
+    let top = app
+        .world_mut()
+        .spawn((
+            Transform::from_xyz(0.3, 3.0, 0.0),
+            RigidBody::Dynamic,
+            Collider::cuboid(0.5, 0.5, 0.5),
+        ))
+        .id();
+    let (mut woke, mut eased_frames) = (false, 0);
+    let mut last = app.world().get::<Transform>(low).unwrap().translation;
+    for _ in 0..600 {
+        app.update();
+        woke |= !asleep(&app, low);
+        let now = app.world().get::<Transform>(low).unwrap().translation;
+        eased_frames += usize::from(now != last);
+        last = now;
+    }
+    assert!(woke, "the hit body never woke");
+    assert!(
+        eased_frames > 10,
+        "the hit body moved on {eased_frames} frames only"
+    );
+    assert!(
+        asleep(&app, low) && asleep(&app, top),
+        "the stack did not fall asleep again"
+    );
+}
+
 /// Rendering eases a moving body between fixed steps: at 30 Hz drawn at 60 FPS, every frame moves
 /// it, also once it has slept and been woken (here by a teleport).
 #[cfg(feature = "physics")]
