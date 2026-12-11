@@ -7,7 +7,7 @@ Chaque brique est livrée avec : une démo, un test, une mesure de perf, une PR.
 | # | Brique | Feature cargo | Lot | État |
 |---|---|---|---|---|
 | 0 | Socle : plugins Bevy par défaut + fenêtre (`Socle`) | (toujours) | S1 | livrée |
-| 1 | Lumières + ombres en cascades (`ShadowsBrick`) | `shadows` | S1 | livrée |
+| 1 | Lumières + ombres en cascades (`ShadowsBrick`), cascades choisies selon le type de GPU depuis S1b | `shadows` | S1, S1b | livrée |
 | 2 | Physique Rapier sur le pas fixe du jeu, rendu interpolé (`PhysicsBrick`) — Avian en S1, Rapier depuis S1b (D4) | `physics` | S1, S1b | livrée |
 | — | Système de briques : manifeste, réglages à chaud, mods WASM | — | S2 | — |
 | 3 | Contrôles + caméras (FPS, TPS, orbite) | `input` | S3+ | — |
@@ -123,5 +123,18 @@ Démo du critère #1 avec rendu (RTX 5070 Ti, Vulkan, 2 runs par ligne, mêmes c
 
 Lecture : à configuration égale, le p99 éveillé passe de 251 à 17-18 ms (15 fois moins). Sur un vrai CPU à 4 cœurs / 4 threads, le critère #1 tient avec le rendu. Sur 2 cœurs / 4 threads, il le manque de peu (p99 17-18 ms, 12 frames au-dessus du budget, dont 3 à l'apparition). Les frames lentes restantes sont surtout celles de l'apparition des 10 000 corps (#2 à #4, 20-48 ms : création des corps dans Rapier), plus 0 à 1 frame de 17-20 ms pendant les impacts. Tous les corps s'endorment après 750-1 400 frames (5 à 7 s de démo), contre une dizaine de secondes avec Avian. Un run sur 4 cœurs a une frame de 16,8 ms au moment où tout s'endort (l'autre : 7,9 ms), à surveiller. Charge CPU relevée avant les runs : 11-48 %.
 
-**iGPU : coût des ombres** (démo, 10 000 cubes, `SR_CASCADES`, `SR_SHADOWS=0`, `SR_CUBES`, runs alternés). Les mesures sur l'iGPU varient fortement quand le PC est utilisé en même temps : plusieurs runs restent bloqués à 16,6 ms en régime posé (plafond de 60 Hz) et sont écartés. Runs non plafonnés, médianes : 4 cascades (défaut Bevy) 12,5-12,8 ms · 2 cascades 9,3-9,9 ms · 1 cascade 8,8 ms · sans ombres 6,0 ms · 2 500 cubes avec ombres 10,5 ms, sans ombres 5,2 ms. Les ombres font donc environ la moitié du coût de rendu sur l'iGPU. Passer à 2 cascades en retire un quart. Prochaine étape : un réglage automatique des cascades selon le type de GPU, à confirmer sur PC au repos.
+**iGPU : coût des ombres** (démo, 10 000 cubes, `SR_CASCADES`, `SR_SHADOWS=0`, `SR_CUBES`, runs alternés). Les mesures sur l'iGPU varient fortement quand le PC est utilisé en même temps : plusieurs runs restent bloqués à 16,6 ms en régime posé (plafond de 60 Hz) et sont écartés. Runs non plafonnés, médianes : 4 cascades (défaut Bevy) 12,5-12,8 ms · 2 cascades 9,3-9,9 ms · 1 cascade 8,8 ms · sans ombres 6,0 ms · 2 500 cubes avec ombres 10,5 ms, sans ombres 5,2 ms. Les ombres font donc environ la moitié du coût de rendu sur l'iGPU. Passer à 2 cascades en retire un quart.
+
+**Ombres réglées selon le GPU** (2026-12-11). Au démarrage, la brique 1 lit le type de l'adaptateur (`RenderAdapterInfo`, présent dans le monde principal dès `Startup`) et choisit : GPU dédié, virtuel ou inconnu → 4 cascades (défaut de Bevy) · GPU intégré → 2 cascades · adaptateur logiciel → pas d'ombres. Sans rendu (tests headless), elle garde 4 cascades. Le choix est écrit dans le journal (`shadows: 2 cascades for adapter type Some(IntegratedGpu)`). Un jeu qui veut d'autres ombres modifie les composants du `Sun` (la démo le fait avec `SR_CASCADES` et `SR_SHADOWS=0`). Démo du critère #1, brique physique Rapier, Vulkan sauf WARP :
+
+| Adaptateur | Choix | Éveillés p50 / p99, frames > 16,67 ms | Posés p50 / p99 |
+|---|---|---|---|
+| RTX 5070 Ti | 4 cascades | 2,0 / 10,5 ms, 3 (apparition) | 1,4 / 2,6 ms |
+| iGPU AMD Radeon (2 runs) | 2 cascades | 9,6 / 11,1-11,8 ms, 2 (apparition) | 9,1-9,2 / 9,8-9,9 ms |
+| iGPU, référence S1b (Avian, 4 cascades) | — | 12,4 / 15,2 ms, 11 | 12,4 / 13,6 ms |
+| WARP, 10 000 cubes (`SR_FRAMES=10`) | pas d'ombres | 698 / 787 ms (1,4 FPS) | 684 / 691 ms |
+| WARP, 1 000 cubes | pas d'ombres | 376 / 463 ms | 433 / 441 ms |
+| WARP, 100 cubes (`SR_FRAMES=30`) | pas d'ombres | 369 / 373 ms (2,7 FPS) | 372 / 438 ms |
+
+Lecture : le GPU intégré tient désormais 60 FPS avec de la marge (p99 11-12 ms), sans frame au-dessus du budget hors apparition. Sur WARP, couper les ombres ne gagne que 5 % : le coût est surtout fixe par frame (370 ms même avec 100 cubes), probablement lié à la résolution (1280 × 720, non vérifié). Un PC sans GPU démarre et affiche, mais n'est pas jouable en 3D à cette résolution. La résolution dynamique est prévue au lot S8. Charge CPU relevée avant les runs : 7-24 %.
 

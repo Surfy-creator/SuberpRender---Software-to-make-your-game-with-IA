@@ -4456,6 +4456,7 @@ dependencies = [
  "bevy",
  "bevy_rapier3d",
  "bevy_transform_interpolation",
+ "wgpu-types",
 ]
 
 [[package]]
