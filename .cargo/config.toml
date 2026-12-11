@@ -1,0 +1,4 @@
+# S1b (docs/04): link the C runtime into Windows binaries, so a fresh Windows needs no Visual C++
+# Redistributable (`dumpbin /dependents` must not list VCRUNTIME140.dll).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]
