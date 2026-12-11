@@ -11,6 +11,7 @@ use bevy_rapier3d::prelude::*;
 use bevy_transform_interpolation::{
     RotationEasingState, TransformEasingSystems, TranslationEasingState,
     prelude::{RotationInterpolation, TransformInterpolationPlugin, TranslationInterpolation},
+    reset_easing_states_on_transform_change,
 };
 
 /// Re-exports games use to add bodies and colliders.
@@ -47,7 +48,10 @@ impl Plugin for PhysicsBrick {
         .add_systems(
             RunFixedMainLoop,
             (
-                keep_teleports.in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop),
+                // Before the crate's own check, which would take a touch for a teleport.
+                keep_teleports
+                    .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
+                    .before(reset_easing_states_on_transform_change),
                 note_ease
                     .after(TransformEasingSystems::Ease)
                     .in_set(RunFixedMainLoopSystems::AfterFixedMainLoop),
