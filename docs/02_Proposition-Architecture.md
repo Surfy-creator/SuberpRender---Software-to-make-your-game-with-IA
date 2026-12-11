@@ -42,7 +42,7 @@ Rust n'ayant pas d'ABI stable, les plugins natifs `.dll` sont réservés au cœu
 
 **« Mods d'autres jeux »** — lecture retenue : (a) tout jeu fait avec SuperbRender est moddable par conception (briques WASM) ; (b) plus tard, des **exporteurs** vers les formats de mod officiels de jeux ciblés (ex. Minecraft data packs, glTF pour assets). **Non-objectif** : s'injecter ou se brancher dans le binaire d'un autre jeu.
 
-**Import d'assets (v2)** — un asset d'un autre moteur ou d'un autre jeu entre par un **format d'échange** : glTF/GLB d'abord (lu par Bevy ; exporteurs officiels : glTFast côté Unity, exporteur glTF intégré côté Unreal), FBX ensuite (`ufbx`), USD plus tard (`openusd`). **Limite fixe** : seulement du contenu dont l'utilisateur a les droits (ses créations, assets sous licence qui permet l'usage hors du moteur d'origine) ; **aucune extraction** d'archives protégées d'un jeu, aucun contournement de DRM, pas de lecture des formats natifs `.uasset` ou prefabs Unity (lecteurs Rust non maintenus, conditions de licence non vérifiées).
+**Import d'assets (v2)** — un asset d'un autre moteur ou d'un autre jeu entre par un **format d'échange** : glTF/GLB d'abord (chargeur glTF de Bevy déjà compilé, rendu d'un vrai `.glb` texturé à vérifier au lot S3 ; exporteurs officiels : glTFast côté Unity, exporteur glTF intégré côté Unreal), FBX ensuite (`ufbx`), USD plus tard (`openusd`). **Limite fixe** : seulement du contenu dont l'utilisateur a les droits (ses créations, assets sous licence qui permet l'usage hors du moteur d'origine) ; **aucune extraction** d'archives protégées d'un jeu, aucun contournement de DRM, pas de lecture des formats natifs `.uasset` ou prefabs Unity (lecteurs Rust non maintenus, conditions de licence non vérifiées).
 
 **Multijoueur (v2, décision D6)** — serveur Rust **headless et autoritaire** : il garde en mémoire la position de toutes les entités, mais n'envoie à chaque joueur que ce qu'il peut percevoir (**pertinence par zone**) et met en sommeil les zones où personne ne regarde (S1 : tous corps posés 2,4 ms par frame contre ~13 ms éveillés). Côté client, Bevy ne dessine déjà pas ce qui sort du champ de la caméra (culling par frustum, par défaut) ; occlusion GPU (`OcclusionCulling`) et niveaux de détail par distance (`VisibilityRange`) sont disponibles et seront branchés. Crates candidates compatibles Bevy 0.20 : `lightyear` 0.31 (intégration Avian 0.8, gestion d'intérêt) ou `bevy_replicon` 0.45 (+ renet), départagés par mesure au lot serveur.
 
@@ -54,14 +54,15 @@ Rust n'ayant pas d'ABI stable, les plugins natifs `.dll` sont réservés au cœu
 
 **Scalabilité** : workspace cargo, un crate par module, contrats explicites entre eux (événements, WIT), aucun module ne lit les internes d'un autre.
 
-## Critères d'acceptation P0 (testables)
+## Critères d'acceptation (testables)
+1-5 : P0 de la v1 · 6-8 et 13 : horizon 1 (bac à sable) · 9-10 : horizon 2 · 11-12 : horizon 3 (docs/03).
 1. Scène 3D avec ombres dynamiques et 10 000 corps physiques à ≥ 60 FPS sur la machine de dev (mesuré).
 2. Modifier une brique donnée ou un lien du graphe s'applique en < 1 s sans redémarrer.
 3. Un mod WASM rechargé à chaud ; un mod qui panique ou boucle est stoppé, le jeu continue.
 4. Une brique Agent (Claude) pilote un PNJ ; temps de frame p99 inchangé (±5 %) pendant les appels.
 5. Claude Code, via MCP, crée une scène jouable (entité + physique + brique) de bout en bout.
 
-Ajoutés en v2 (« non mesuré » tant qu'un lot ne l'a pas prouvé) :
+Ajoutés en v2 (« non mesuré » tant qu'un lot ne l'a pas prouvé ; les seuils chiffrés sont des propositions, à valider par le créateur) :
 6. **Tous les PC Windows** : un adaptateur graphique est trouvé sur chaque chemin (GPU dédié, iGPU, rendu logiciel) sans plantage brut ; l'exe livré n'importe que des DLL système (aucun runtime à installer) ; réglages adaptés au matériel avec un plancher de temps de frame mesuré par chemin. — non mesuré
 7. **Import** : un `.glb` exporté de Unity (glTFast) et un d'Unreal (exporteur glTF) deviennent des objets physiques du bac à sable en moins de 2 minutes, matériaux PBR conservés. — non mesuré
 8. **Bac à sable** : faire apparaître, saisir, déplacer, figer, souder des objets ; annuler ; sauvegarder et recharger la scène. — non mesuré
